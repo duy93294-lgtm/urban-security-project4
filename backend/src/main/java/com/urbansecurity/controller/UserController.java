@@ -1,0 +1,53 @@
+package com.urbansecurity.controller;
+
+import com.urbansecurity.dto.ApiResponse;
+import com.urbansecurity.dto.UserDto;
+import com.urbansecurity.entity.enums.DutyStatus;
+import com.urbansecurity.service.UserService;
+import io.swagger.v3.oas.annotations.tags.Tag;
+import jakarta.validation.Valid;
+import lombok.RequiredArgsConstructor;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.ResponseEntity;
+import org.springframework.web.bind.annotation.*;
+
+import java.util.List;
+
+@RestController
+@RequestMapping("/api/users")
+@RequiredArgsConstructor
+@Tag(name = "Users", description = "Quản lý người dùng và nhân sự lực lượng (lọc theo role & duty_status)")
+public class UserController {
+    private final UserService userService;
+
+    @GetMapping
+    public ResponseEntity<ApiResponse<List<UserDto.Response>>> findAll(
+            @RequestParam(required = false) Integer roleId,
+            @RequestParam(required = false) String roleCode,
+            @RequestParam(required = false) DutyStatus dutyStatus
+    ) {
+        return ResponseEntity.ok(ApiResponse.ok(userService.findAll(roleId, roleCode, dutyStatus)));
+    }
+
+    @GetMapping("/{id}")
+    public ResponseEntity<ApiResponse<UserDto.Response>> findById(@PathVariable Long id) {
+        return ResponseEntity.ok(ApiResponse.ok(userService.findById(id)));
+    }
+
+    @PostMapping
+    public ResponseEntity<ApiResponse<UserDto.Response>> create(@Valid @RequestBody UserDto.CreateRequest req) {
+        return ResponseEntity.status(HttpStatus.CREATED)
+                .body(ApiResponse.created("Tạo người dùng thành công", userService.create(req)));
+    }
+
+    @PutMapping("/{id}")
+    public ResponseEntity<ApiResponse<UserDto.Response>> update(@PathVariable Long id, @Valid @RequestBody UserDto.UpdateRequest req) {
+        return ResponseEntity.ok(ApiResponse.ok("Cập nhật người dùng thành công", userService.update(id, req)));
+    }
+
+    @DeleteMapping("/{id}")
+    public ResponseEntity<ApiResponse<Void>> delete(@PathVariable Long id) {
+        userService.delete(id);
+        return ResponseEntity.ok(ApiResponse.ok("Xóa người dùng thành công", null));
+    }
+}

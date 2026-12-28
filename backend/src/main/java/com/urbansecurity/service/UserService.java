@@ -1,0 +1,117 @@
+package com.urbansecurity.service;
+
+import com.urbansecurity.dto.UserDto;
+import com.urbansecurity.entity.Role;
+import com.urbansecurity.entity.Unit;
+import com.urbansecurity.entity.User;
+import com.urbansecurity.entity.enums.DutyStatus;
+import com.urbansecurity.entity.enums.UserStatus;
+import com.urbansecurity.exception.ConflictException;
+import com.urbansecurity.exception.ResourceNotFoundException;
+import com.urbansecurity.repository.RoleRepository;
+import com.urbansecurity.repository.UnitRepository;
+import com.urbansecurity.repository.UserRepository;
+import lombok.RequiredArgsConstructor;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+import java.util.List;
+
+@Service
+@RequiredArgsConstructor
+public class UserService {
+    private final UserRepository userRepository;
+    private final RoleRepository roleRepository;
+    private final UnitRepository unitRepository;
+
+    @Transactional(readOnly = true)
+    public List<UserDto.Response> findAll(Integer roleId, String roleCode, DutyStatus dutyStatus) {
+        return userRepository.findByFilters(roleId, roleCode, dutyStatus)
+                .stream()
+                .map(UserDto.Response::from)
+                .toList();
+    }
+
+    @Transactional(readOnly = true)
+    public UserDto.Response findById(Long id) {
+        return UserDto.Response.from(getEntity(id));
+    }
+
+    public User getEntity(Long id) {
+        return userRepository.findById(id)
+                .orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy người dùng id=" + id));
+    }
+
+    @Transactional
+    public UserDto.Response create(UserDto.CreateRequest req) {
+        if (userRepository.existsByPhone(req.phone())) {
+            throw new ConflictException("Số điện thoại đã được sử dụng: " + req.phone());
+        }
+        if (req.email() != null && !req.email().isBlank() && userRepository.existsByEmail(req.email())) {
+            throw new ConflictException("Email đã được sử dụng: " + req.email());
+        }
+        Role role = roleRepository.findById(req.roleId())
+                .orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy vai trò id=" + req.roleId()));
+        Unit unit = req.unitId() != null
+                ? unitRepository.findById(req.unitId())
+                    .orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy đơn vị id=" + req.unitId()))
+                : null;
+
+        // shortcut: stores raw password placeholder until Spring Security BCrypt + JWT auth is added
+        User user = User.builder()
+                .role(role)
+                .unit(unit)
+                .fullName(req.fullName())
+                .email(req.email())
+                .phone(req.phone())
+                .passwordHash(req.password())
+                .avatarUrl(req.avatarUrl())
+                .dutyStatus(req.dutyStatus() != null ? req.dutyStatus() : DutyStatus.OFFLINE)
+                .currentLat(req.currentLat())
+                .currentLng(req.currentLng())
+                .status(req.status() != null ? req.status() : UserStatus.ACTIVE)
+                .build();
+
+        return UserDto.Response.from(userRepository.save(user));
+    }
+
+    @Transactional
+    public UserDto.Response update(Long id, UserDto.UpdateRequest req) {
+        User user = getEntity(id);
+        if (!user.getPhone().equals(req.phone()) && userRepository.existsByPhone(req.phone())) {
+            throw new ConflictException("Số điện thoại đã được sử dụng: " + req.phone());
+        }
+        if (req.email() != null && !req.email().isBlank()
+                && !req.email().equals(user.getEmail())
+                && userRepository.existsByEmail(req.email())) {
+            throw new ConflictException("Email đã được sử dụng: " + req.email());
+        }
+        Role role = roleRepository.findById(req.roleId())
+                .orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy vai trò id=" + req.roleId()));
+        Unit unit = req.unitId() != null
+                ? unitRepository.findById(req.unitId())
+                    .orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy đơn vị id=" + req.unitId()))
+                : null;
+
+        user.setRole(role);
+        user.setUnit(unit);
+        user.setFullName(req.fullName());
+        user.setEmail(req.email());
+        user.setPhone(req.phone());
+        if (req.password() != null && !req.password().isBlank()) {
+            user.setPasswordHash(req.password());
+        }
+        user.setAvatarUrl(req.avatarUrl());
+        if (req.dutyStatus() != null) user.setDutyStatus(req.dutyStatus());
+        user.setCurrentLat(req.currentLat());
+        user.setCurrentLng(req.currentLng());
+        if (req.status() != null) user.setStatus(req.status());
+
+        return UserDto.Response.from(userRepository.save(user));
+    }
+
+    @Transactional
+    public void delete(Long id) {
+        userRepository.delete(getEntity(id));
+    }
+}

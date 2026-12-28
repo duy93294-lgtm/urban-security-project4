@@ -1,0 +1,84 @@
+package com.urbansecurity.dto;
+
+import com.urbansecurity.entity.User;
+import com.urbansecurity.entity.enums.DutyStatus;
+import com.urbansecurity.entity.enums.UserStatus;
+import jakarta.validation.constraints.Email;
+import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.Size;
+
+import java.math.BigDecimal;
+import java.time.LocalDateTime;
+
+public final class UserDto {
+    private UserDto() {}
+
+    public record CreateRequest(
+            @NotNull Integer roleId,
+            Long unitId,
+            @NotBlank @Size(max = 120) String fullName,
+            @Email @Size(max = 150) String email,
+            @NotBlank @Size(max = 20) String phone,
+            @NotBlank @Size(min = 6, max = 255) String password,
+            @Size(max = 500) String avatarUrl,
+            DutyStatus dutyStatus,
+            BigDecimal currentLat,
+            BigDecimal currentLng,
+            UserStatus status
+    ) {}
+
+    public record UpdateRequest(
+            @NotNull Integer roleId,
+            Long unitId,
+            @NotBlank @Size(max = 120) String fullName,
+            @Email @Size(max = 150) String email,
+            @NotBlank @Size(max = 20) String phone,
+            @Size(min = 6, max = 255) String password,
+            @Size(max = 500) String avatarUrl,
+            DutyStatus dutyStatus,
+            BigDecimal currentLat,
+            BigDecimal currentLng,
+            UserStatus status
+    ) {}
+
+    public record Response(
+            Long id,
+            Integer roleId,
+            String roleCode,
+            String roleName,
+            Long unitId,
+            String unitName,
+            String fullName,
+            String email,
+            String phone,
+            String avatarUrl,
+            DutyStatus dutyStatus,
+            BigDecimal currentLat,
+            BigDecimal currentLng,
+            UserStatus status,
+            LocalDateTime createdAt,
+            LocalDateTime updatedAt
+    ) {
+        public static Response from(User u) {
+            return new Response(
+                    u.getId(),
+                    u.getRole().getId(),
+                    u.getRole().getCode(),
+                    u.getRole().getName(),
+                    u.getUnit() != null ? u.getUnit().getId() : null,
+                    u.getUnit() != null ? u.getUnit().getName() : null,
+                    u.getFullName(),
+                    u.getEmail(),
+                    u.getPhone(),
+                    u.getAvatarUrl(),
+                    u.getDutyStatus(),
+                    u.getCurrentLat(),
+                    u.getCurrentLng(),
+                    u.getStatus(),
+                    u.getCreatedAt(),
+                    u.getUpdatedAt()
+            );
+        }
+    }
+}

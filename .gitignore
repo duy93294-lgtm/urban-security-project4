@@ -1,0 +1,11 @@
+# Build & runtime outputs
+backend/target/
+backend/uploads/
+*.zip
+
+# IDE & OS
+.idea/
+*.iml
+.vscode/
+.DS_Store
+Thumbs.db
