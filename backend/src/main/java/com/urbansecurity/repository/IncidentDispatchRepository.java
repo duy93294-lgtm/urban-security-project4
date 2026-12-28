@@ -10,4 +10,5 @@ public interface IncidentDispatchRepository extends JpaRepository<IncidentDispat
     List<IncidentDispatch> findByIncidentIdOrderByAssignedAtAsc(Long incidentId);
     List<IncidentDispatch> findByAssigneeIdOrderByAssignedAtDesc(Long assigneeId);
     List<IncidentDispatch> findByStatusOrderByAssignedAtDesc(DispatchStatus status);
+    void deleteByIncidentId(Long incidentId);
 }

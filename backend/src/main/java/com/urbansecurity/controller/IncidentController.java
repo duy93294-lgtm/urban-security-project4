@@ -5,12 +5,14 @@ import com.urbansecurity.dto.IncidentDto;
 import com.urbansecurity.dto.SecondaryDtos;
 import com.urbansecurity.entity.enums.IncidentStatus;
 import com.urbansecurity.entity.enums.Severity;
+import com.urbansecurity.security.UserPrincipal;
 import com.urbansecurity.service.IncidentService;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.List;
@@ -36,29 +38,59 @@ public class IncidentController {
     }
 
     @PostMapping
-    public ResponseEntity<ApiResponse<IncidentDto.Response>> create(@Valid @RequestBody IncidentDto.CreateRequest req) {
+    public ResponseEntity<ApiResponse<IncidentDto.Response>> create(
+            @AuthenticationPrincipal UserPrincipal principal,
+            @Valid @RequestBody IncidentDto.CreateRequest req
+    ) {
+        IncidentDto.CreateRequest effective = (principal != null && !principal.isAdmin())
+                ? new IncidentDto.CreateRequest(req.incidentTypeId(), req.source(), principal.id(),
+                        req.title(), req.description(), req.severity(), req.address(), req.lat(), req.lng())
+                : req;
         return ResponseEntity.status(HttpStatus.CREATED)
-                .body(ApiResponse.created("Tạo sự cố thành công", incidentService.create(req)));
+                .body(ApiResponse.created("Tạo sự cố thành công", incidentService.create(effective)));
     }
 
     @PutMapping("/{id}")
-    public ResponseEntity<ApiResponse<IncidentDto.Response>> update(@PathVariable Long id, @Valid @RequestBody IncidentDto.UpdateRequest req) {
+    public ResponseEntity<ApiResponse<IncidentDto.Response>> update(
+            @AuthenticationPrincipal UserPrincipal principal,
+            @PathVariable Long id,
+            @Valid @RequestBody IncidentDto.UpdateRequest req
+    ) {
+        incidentService.assertReporterOrAdmin(id, principal);
         return ResponseEntity.ok(ApiResponse.ok("Cập nhật sự cố thành công", incidentService.update(id, req)));
     }
 
     @PatchMapping("/{id}/verify")
-    public ResponseEntity<ApiResponse<IncidentDto.Response>> verify(@PathVariable Long id, @Valid @RequestBody IncidentDto.ActionRequest req) {
-        return ResponseEntity.ok(ApiResponse.ok("Đã xác minh sự cố", incidentService.verify(id, req)));
+    public ResponseEntity<ApiResponse<IncidentDto.Response>> verify(
+            @AuthenticationPrincipal UserPrincipal principal,
+            @PathVariable Long id,
+            @Valid @RequestBody IncidentDto.ActionRequest req
+    ) {
+        IncidentDto.ActionRequest effective = principal != null
+                ? new IncidentDto.ActionRequest(principal.id(), req.severity(), req.note()) : req;
+        return ResponseEntity.ok(ApiResponse.ok("Đã xác minh sự cố", incidentService.verify(id, effective)));
     }
 
     @PatchMapping("/{id}/reject")
-    public ResponseEntity<ApiResponse<IncidentDto.Response>> reject(@PathVariable Long id, @Valid @RequestBody IncidentDto.ActionRequest req) {
-        return ResponseEntity.ok(ApiResponse.ok("Đã từ chối sự cố", incidentService.reject(id, req)));
+    public ResponseEntity<ApiResponse<IncidentDto.Response>> reject(
+            @AuthenticationPrincipal UserPrincipal principal,
+            @PathVariable Long id,
+            @Valid @RequestBody IncidentDto.ActionRequest req
+    ) {
+        IncidentDto.ActionRequest effective = principal != null
+                ? new IncidentDto.ActionRequest(principal.id(), req.severity(), req.note()) : req;
+        return ResponseEntity.ok(ApiResponse.ok("Đã từ chối sự cố", incidentService.reject(id, effective)));
     }
 
     @PatchMapping("/{id}/resolve")
-    public ResponseEntity<ApiResponse<IncidentDto.Response>> resolve(@PathVariable Long id, @Valid @RequestBody IncidentDto.ActionRequest req) {
-        return ResponseEntity.ok(ApiResponse.ok("Đã đóng sự cố", incidentService.resolve(id, req)));
+    public ResponseEntity<ApiResponse<IncidentDto.Response>> resolve(
+            @AuthenticationPrincipal UserPrincipal principal,
+            @PathVariable Long id,
+            @Valid @RequestBody IncidentDto.ActionRequest req
+    ) {
+        IncidentDto.ActionRequest effective = principal != null
+                ? new IncidentDto.ActionRequest(principal.id(), req.severity(), req.note()) : req;
+        return ResponseEntity.ok(ApiResponse.ok("Đã đóng sự cố", incidentService.resolve(id, effective)));
     }
 
     @GetMapping("/{id}/logs")

@@ -1,5 +1,6 @@
 package com.urbansecurity;
 
+import com.urbansecurity.dto.AuthDto;
 import com.urbansecurity.dto.DispatchDto;
 import com.urbansecurity.dto.IncidentDto;
 import com.urbansecurity.dto.SecondaryDtos;
@@ -8,15 +9,25 @@ import com.urbansecurity.entity.*;
 import com.urbansecurity.entity.enums.*;
 import com.urbansecurity.exception.BadRequestException;
 import com.urbansecurity.exception.ConflictException;
+import com.urbansecurity.exception.UnauthorizedException;
 import com.urbansecurity.repository.*;
 import com.urbansecurity.service.*;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.mock.web.MockMultipartFile;
 import org.springframework.test.context.ActiveProfiles;
+import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.transaction.annotation.Transactional;
+
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import java.math.BigDecimal;
 import java.util.List;
@@ -25,10 +36,13 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 @SpringBootTest
+@AutoConfigureMockMvc
 @ActiveProfiles("test")
 @Transactional
 class UrbanSecurityWorkflowTest {
 
+    @Autowired private MockMvc mockMvc;
+    @Autowired private AuthService authService;
     @Autowired private RoleRepository roleRepository;
     @Autowired private UnitRepository unitRepository;
     @Autowired private UserRepository userRepository;
@@ -153,10 +167,98 @@ class UrbanSecurityWorkflowTest {
         assertThat(stats.get(0).unitId()).isEqualTo(fireUnit.getId());
         assertThat(stats.get(0).avgRating()).isEqualTo(5.0);
 
-        // 7. Mark notifications as read
+        // 7. Mark notifications as read & delete one
         List<SecondaryDtos.NotificationResponse> unreadBefore = notificationService.findByUser(citizen.getId(), false);
         assertThat(unreadBefore).isNotEmpty();
         notificationService.markAllAsRead(citizen.getId());
         assertThat(notificationService.findByUser(citizen.getId(), false)).isEmpty();
+        notificationService.delete(unreadBefore.get(0).id());
+        assertThat(notificationService.findByUser(citizen.getId(), null)).hasSize(unreadBefore.size() - 1);
+
+        // 8. Deleting an incident removes its remaining notifications (no orphans)
+        incidentService.delete(inc.id());
+        assertThat(notificationService.findByUser(citizen.getId(), null)).isEmpty();
+        assertThat(notificationService.findByUser(firefighter.getId(), null)).isEmpty();
+    }
+
+    @Test
+    void authRegisterLoginAndRbacGuardWork() throws Exception {
+        // Unauthenticated protected endpoint -> 401
+        mockMvc.perform(get("/api/incidents")).andExpect(status().isUnauthorized());
+
+        // Register new citizen
+        AuthDto.AuthResponse registered = authService.register(new AuthDto.RegisterRequest(
+                "Nguyễn Văn Mới", "0988777666", "moi@example.com", "123456"
+        ));
+        assertThat(registered.token()).isNotBlank();
+        assertThat(registered.user().roleCode()).isEqualTo("user");
+
+        // Login by phone & by email
+        assertThat(authService.login(new AuthDto.LoginRequest("0988777666", "123456")).token()).isNotBlank();
+        assertThat(authService.login(new AuthDto.LoginRequest("moi@example.com", "123456")).token()).isNotBlank();
+
+        // Wrong password -> 401
+        assertThatThrownBy(() -> authService.login(new AuthDto.LoginRequest("0988777666", "wrongpass")))
+                .isInstanceOf(UnauthorizedException.class);
+
+        // Citizen JWT can read /api/auth/me & /api/incidents -> 200, but cannot verify incident -> 403
+        mockMvc.perform(get("/api/auth/me").header("Authorization", "Bearer " + registered.token()))
+                .andExpect(status().isOk());
+        mockMvc.perform(get("/api/incidents").header("Authorization", "Bearer " + registered.token()))
+                .andExpect(status().isOk());
+        mockMvc.perform(patch("/api/incidents/1/verify")
+                        .header("Authorization", "Bearer " + registered.token())
+                        .contentType("application/json")
+                        .content("{\"actorId\":1}"))
+                .andExpect(status().isForbidden());
+
+        // Self-service duty status & GPS update works for any authenticated user
+        mockMvc.perform(patch("/api/users/me/duty")
+                        .header("Authorization", "Bearer " + registered.token())
+                        .contentType("application/json")
+                        .content("{\"dutyStatus\":\"AVAILABLE\",\"currentLat\":10.7755,\"currentLng\":106.7011}"))
+                .andExpect(status().isOk());
+
+        // IDOR guard: citizen cannot edit another user's incident or delete another user's notification -> 403
+        IncidentDto.Response otherInc = incidentService.create(new IncidentDto.CreateRequest(
+                fireType.getId(), IncidentSource.USER_REPORT, citizen.getId(),
+                "Other user incident", null, Severity.LOW, "Q1",
+                new BigDecimal("10.77"), new BigDecimal("106.70")
+        ));
+        incidentService.verify(otherInc.id(), new IncidentDto.ActionRequest(admin.getId(), null, "ok"));
+        Long citizenNotifId = notificationService.findByUser(citizen.getId(), null).get(0).id();
+
+        mockMvc.perform(put("/api/incidents/" + otherInc.id())
+                        .header("Authorization", "Bearer " + registered.token())
+                        .contentType("application/json")
+                        .content("{\"incidentTypeId\":" + fireType.getId() + ",\"title\":\"Hijacked\",\"lat\":10.77,\"lng\":106.70}"))
+                .andExpect(status().isForbidden());
+        mockMvc.perform(delete("/api/notifications/" + citizenNotifId)
+                        .header("Authorization", "Bearer " + registered.token()))
+                .andExpect(status().isForbidden());
+
+        // Feedbacks: citizen can create & view own, cannot reply (403)
+        mockMvc.perform(post("/api/feedbacks")
+                        .header("Authorization", "Bearer " + registered.token())
+                        .contentType("application/json")
+                        .content("{\"category\":\"SUGGESTION\",\"title\":\"Thêm đèn đường\",\"content\":\"Đoạn hẻm tối\",\"rating\":5}"))
+                .andExpect(status().isCreated());
+        mockMvc.perform(get("/api/feedbacks")
+                        .header("Authorization", "Bearer " + registered.token()))
+                .andExpect(status().isOk());
+        mockMvc.perform(patch("/api/feedbacks/1/reply")
+                        .header("Authorization", "Bearer " + registered.token())
+                        .contentType("application/json")
+                        .content("{\"status\":\"RESOLVED\",\"adminReply\":\"Fake reply\"}"))
+                .andExpect(status().isForbidden());
+
+        // Broadcast announcements: active is public (200), citizen cannot publish (403)
+        mockMvc.perform(get("/api/announcements/active")).andExpect(status().isOk());
+        mockMvc.perform(get("/api/events/stream")).andExpect(status().isOk());
+        mockMvc.perform(post("/api/announcements")
+                        .header("Authorization", "Bearer " + registered.token())
+                        .contentType("application/json")
+                        .content("{\"message\":\"Unauthorized broadcast\",\"level\":\"CRITICAL\"}"))
+                .andExpect(status().isForbidden());
     }
 }

@@ -8,11 +8,13 @@ import com.urbansecurity.entity.User;
 import com.urbansecurity.entity.enums.MediaStage;
 import com.urbansecurity.entity.enums.MediaType;
 import com.urbansecurity.exception.BadRequestException;
+import com.urbansecurity.exception.ForbiddenException;
 import com.urbansecurity.exception.ResourceNotFoundException;
 import com.urbansecurity.repository.IncidentDispatchRepository;
 import com.urbansecurity.repository.IncidentRepository;
 import com.urbansecurity.repository.MediaFileRepository;
 import com.urbansecurity.repository.UserRepository;
+import com.urbansecurity.security.UserPrincipal;
 import lombok.RequiredArgsConstructor;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
@@ -115,11 +117,29 @@ public class MediaFileService {
     }
 
     @Transactional
-    public void delete(Long id) {
+    public void delete(Long id, UserPrincipal principal) {
         MediaFile media = getEntity(id);
+        if (principal != null && !principal.isAdmin() && !media.getUploadedBy().getId().equals(principal.id())) {
+            throw new ForbiddenException("Bạn không có quyền xóa tệp media của người khác");
+        }
         mediaFileRepository.delete(media);
-        if (media.getFileUrl() != null && media.getFileUrl().startsWith("/uploads/")) {
-            String filename = media.getFileUrl().substring("/uploads/".length());
+        deletePhysicalFile(media.getFileUrl());
+    }
+
+    @Transactional
+    public void delete(Long id) {
+        delete(id, null);
+    }
+
+    public void deleteFilesForIncident(Long incidentId) {
+        for (MediaFile media : mediaFileRepository.findByIncidentIdOrderByCreatedAtAsc(incidentId)) {
+            deletePhysicalFile(media.getFileUrl());
+        }
+    }
+
+    private void deletePhysicalFile(String fileUrl) {
+        if (fileUrl != null && fileUrl.startsWith("/uploads/")) {
+            String filename = fileUrl.substring("/uploads/".length());
             Path dirPath = Paths.get(uploadDir).toAbsolutePath().normalize();
             Path filePath = dirPath.resolve(filename).normalize();
             if (filePath.startsWith(dirPath)) {

@@ -3,12 +3,15 @@ package com.urbansecurity.controller;
 import com.urbansecurity.dto.ApiResponse;
 import com.urbansecurity.dto.UserDto;
 import com.urbansecurity.entity.enums.DutyStatus;
+import com.urbansecurity.exception.UnauthorizedException;
+import com.urbansecurity.security.UserPrincipal;
 import com.urbansecurity.service.UserService;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.List;
@@ -43,6 +46,18 @@ public class UserController {
     @PutMapping("/{id}")
     public ResponseEntity<ApiResponse<UserDto.Response>> update(@PathVariable Long id, @Valid @RequestBody UserDto.UpdateRequest req) {
         return ResponseEntity.ok(ApiResponse.ok("Cập nhật người dùng thành công", userService.update(id, req)));
+    }
+
+    @PatchMapping("/me/duty")
+    public ResponseEntity<ApiResponse<UserDto.Response>> updateMyDuty(
+            @AuthenticationPrincipal UserPrincipal principal,
+            @Valid @RequestBody UserDto.DutyUpdateRequest req
+    ) {
+        if (principal == null) {
+            throw new UnauthorizedException("Vui lòng đăng nhập để tiếp tục");
+        }
+        return ResponseEntity.ok(ApiResponse.ok("Cập nhật trạng thái trực & vị trí thành công",
+                userService.updateMyDuty(principal.id(), req)));
     }
 
     @DeleteMapping("/{id}")

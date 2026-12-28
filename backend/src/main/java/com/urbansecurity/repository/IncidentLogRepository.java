@@ -7,4 +7,5 @@ import java.util.List;
 
 public interface IncidentLogRepository extends JpaRepository<IncidentLog, Long> {
     List<IncidentLog> findByIncidentIdOrderByCreatedAtAsc(Long incidentId);
+    void deleteByIncidentId(Long incidentId);
 }

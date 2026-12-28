@@ -7,8 +7,10 @@ import com.urbansecurity.entity.enums.IncidentSource;
 import com.urbansecurity.entity.enums.IncidentStatus;
 import com.urbansecurity.entity.enums.Severity;
 import com.urbansecurity.exception.BadRequestException;
+import com.urbansecurity.exception.ForbiddenException;
 import com.urbansecurity.exception.ResourceNotFoundException;
 import com.urbansecurity.repository.*;
+import com.urbansecurity.security.UserPrincipal;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -17,6 +19,7 @@ import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
 import java.util.List;
+import java.util.Map;
 
 @Service
 @RequiredArgsConstructor
@@ -28,6 +31,11 @@ public class IncidentService {
     private final UserRepository userRepository;
     private final IncidentLogRepository incidentLogRepository;
     private final NotificationRepository notificationRepository;
+    private final IncidentReviewRepository incidentReviewRepository;
+    private final MediaFileRepository mediaFileRepository;
+    private final MediaFileService mediaFileService;
+    private final IncidentDispatchRepository incidentDispatchRepository;
+    private final RealtimeEventService realtimeEventService;
 
     @Transactional(readOnly = true)
     public List<IncidentDto.Response> findAll(IncidentStatus status, Severity severity) {
@@ -72,6 +80,12 @@ public class IncidentService {
         if (reporter != null) {
             saveLog(incident, null, reporter, "CREATE_INCIDENT", "Báo cáo sự cố mới: " + incident.getTitle());
         }
+        realtimeEventService.broadcast("INCIDENT_CHANGED", Map.of(
+                "action", "CREATED",
+                "incidentId", incident.getId(),
+                "code", incident.getCode(),
+                "severity", incident.getSeverity().name()
+        ));
         return IncidentDto.Response.from(incident);
     }
 
@@ -109,6 +123,7 @@ public class IncidentService {
         notifyReporter(incident,
                 "Sự cố #" + incident.getCode() + " đã được xác minh",
                 "Trung tâm điều hành đã xác minh sự cố của bạn và đang chuẩn bị điều phối lực lượng.");
+        realtimeEventService.broadcast("INCIDENT_CHANGED", Map.of("action", "VERIFIED", "incidentId", incident.getId()));
 
         return IncidentDto.Response.from(incident);
     }
@@ -130,6 +145,7 @@ public class IncidentService {
         notifyReporter(incident,
                 "Sự cố #" + incident.getCode() + " bị từ chối",
                 req.note() != null ? req.note() : "Báo cáo sự cố không hợp lệ hoặc trùng lặp.");
+        realtimeEventService.broadcast("INCIDENT_CHANGED", Map.of("action", "REJECTED", "incidentId", incident.getId()));
 
         return IncidentDto.Response.from(incident);
     }
@@ -150,13 +166,30 @@ public class IncidentService {
         notifyReporter(incident,
                 "Sự cố #" + incident.getCode() + " đã hoàn tất",
                 "Các lực lượng đã xử lý xong. Bạn có thể để lại đánh giá chất lượng phục vụ.");
+        realtimeEventService.broadcast("INCIDENT_CHANGED", Map.of("action", "RESOLVED", "incidentId", incident.getId()));
 
         return IncidentDto.Response.from(incident);
     }
 
+    public void assertReporterOrAdmin(Long id, UserPrincipal principal) {
+        if (principal == null || principal.isAdmin()) return;
+        Incident incident = getEntity(id);
+        if (incident.getReporter() == null || !incident.getReporter().getId().equals(principal.id())) {
+            throw new ForbiddenException("Bạn chỉ có thể chỉnh sửa sự cố do mình báo cáo");
+        }
+    }
+
     @Transactional
     public void delete(Long id) {
-        incidentRepository.delete(getEntity(id));
+        Incident incident = getEntity(id);
+        mediaFileService.deleteFilesForIncident(id);
+        notificationRepository.deleteByIncidentId(id);
+        incidentReviewRepository.deleteByIncidentId(id);
+        mediaFileRepository.deleteByIncidentId(id);
+        incidentLogRepository.deleteByIncidentId(id);
+        incidentDispatchRepository.deleteByIncidentId(id);
+        incidentRepository.delete(incident);
+        realtimeEventService.broadcast("INCIDENT_CHANGED", Map.of("action", "DELETED", "incidentId", id));
     }
 
     @Transactional(readOnly = true)

@@ -15,13 +15,13 @@ INSERT IGNORE INTO units (id, name, agency_type, phone, address, lat, lng, is_ac
 
 -- 3. USERS (5 vai trò đầy đủ)
 INSERT IGNORE INTO users (id, role_id, unit_id, full_name, email, phone, password_hash, avatar_url, duty_status, current_lat, current_lng, status) VALUES
-(1, 2, 1, 'Nguyễn Văn Điều Hành', 'admin@security.vn', '0901000001', '$2b$10$examplehashadmin001', 'https://cdn.example.com/avatars/admin.jpg', 'AVAILABLE', 10.7626220, 106.6889500, 'ACTIVE'),
-(2, 1, NULL, 'Trần Minh Khôi', 'khoi.tran@gmail.com', '0902000002', '$2b$10$examplehashuser002', 'https://cdn.example.com/avatars/user1.jpg', 'OFFLINE', NULL, NULL, 'ACTIVE'),
-(3, 1, NULL, 'Lê Thị Thu Hà', 'ha.le@gmail.com', '0903000003', '$2b$10$examplehashuser003', 'https://cdn.example.com/avatars/user2.jpg', 'OFFLINE', NULL, NULL, 'ACTIVE'),
-(4, 3, 2, 'Phạm Quốc Hùng', 'hung.pccc@security.vn', '0904000004', '$2b$10$examplehashfire004', 'https://cdn.example.com/avatars/fire1.jpg', 'BUSY', 10.7765000, 106.7012000, 'ACTIVE'),
-(5, 4, 3, 'BS. Võ Hoàng Lan', 'lan.115@security.vn', '0905000005', '$2b$10$examplehashmed005', 'https://cdn.example.com/avatars/med1.jpg', 'BUSY', 10.7740000, 106.6995000, 'ACTIVE'),
-(6, 5, 4, 'Đại úy Đặng Văn Tuấn', 'tuan.csgt@security.vn', '0906000006', '$2b$10$examplehashpol006', 'https://cdn.example.com/avatars/pol1.jpg', 'AVAILABLE', 10.7681000, 106.6953000, 'ACTIVE'),
-(7, 3, 2, 'Ngô Thanh Phong', 'phong.pccc@security.vn', '0907000007', '$2b$10$examplehashfire007', 'https://cdn.example.com/avatars/fire2.jpg', 'AVAILABLE', 10.7632000, 106.6901000, 'ACTIVE');
+(1, 2, 1, 'Nguyễn Văn Điều Hành', 'admin@security.vn', '0901000001', '$2a$10$yr7Uj0TRNBTC0LKy8Pxky.I11bXU4T6d8Zewi.NSycmj074rjd2q2', 'https://cdn.example.com/avatars/admin.jpg', 'AVAILABLE', 10.7626220, 106.6889500, 'ACTIVE'),
+(2, 1, NULL, 'Trần Minh Khôi', 'khoi.tran@gmail.com', '0902000002', '$2a$10$yr7Uj0TRNBTC0LKy8Pxky.I11bXU4T6d8Zewi.NSycmj074rjd2q2', 'https://cdn.example.com/avatars/user1.jpg', 'OFFLINE', NULL, NULL, 'ACTIVE'),
+(3, 1, NULL, 'Lê Thị Thu Hà', 'ha.le@gmail.com', '0903000003', '$2a$10$yr7Uj0TRNBTC0LKy8Pxky.I11bXU4T6d8Zewi.NSycmj074rjd2q2', 'https://cdn.example.com/avatars/user2.jpg', 'OFFLINE', NULL, NULL, 'ACTIVE'),
+(4, 3, 2, 'Phạm Quốc Hùng', 'hung.pccc@security.vn', '0904000004', '$2a$10$yr7Uj0TRNBTC0LKy8Pxky.I11bXU4T6d8Zewi.NSycmj074rjd2q2', 'https://cdn.example.com/avatars/fire1.jpg', 'BUSY', 10.7765000, 106.7012000, 'ACTIVE'),
+(5, 4, 3, 'BS. Võ Hoàng Lan', 'lan.115@security.vn', '0905000005', '$2a$10$yr7Uj0TRNBTC0LKy8Pxky.I11bXU4T6d8Zewi.NSycmj074rjd2q2', 'https://cdn.example.com/avatars/med1.jpg', 'BUSY', 10.7740000, 106.6995000, 'ACTIVE'),
+(6, 5, 4, 'Đại úy Đặng Văn Tuấn', 'tuan.csgt@security.vn', '0906000006', '$2a$10$yr7Uj0TRNBTC0LKy8Pxky.I11bXU4T6d8Zewi.NSycmj074rjd2q2', 'https://cdn.example.com/avatars/pol1.jpg', 'AVAILABLE', 10.7681000, 106.6953000, 'ACTIVE'),
+(7, 3, 2, 'Ngô Thanh Phong', 'phong.pccc@security.vn', '0907000007', '$2a$10$yr7Uj0TRNBTC0LKy8Pxky.I11bXU4T6d8Zewi.NSycmj074rjd2q2', 'https://cdn.example.com/avatars/fire2.jpg', 'AVAILABLE', 10.7632000, 106.6901000, 'ACTIVE');
 
 -- 4. INCIDENT_TYPES
 INSERT IGNORE INTO incident_types (id, code, name, default_agencies) VALUES
@@ -101,3 +101,12 @@ INSERT IGNORE INTO notifications (id, user_id, incident_id, title, body, is_read
 (2, 4, 2, 'Lệnh điều phối khẩn cấp #INC-20261228-0002', 'Bạn được phân công xử lý cháy bếp tại 112 Nguyễn Huệ.', TRUE),
 (3, 5, 2, 'Lệnh điều phối cấp cứu #INC-20261228-0002', 'Ứng trực cấp cứu tại 112 Nguyễn Huệ.', TRUE),
 (4, 2, 1, 'Sự cố #INC-20261228-0001 đã hoàn tất', 'Các lực lượng đã xử lý xong. Vui lòng để lại đánh giá chất lượng phục vụ.', TRUE);
+
+-- 11. FEEDBACKS
+INSERT IGNORE INTO feedbacks (id, user_id, category, title, content, rating, status, admin_reply, replied_by, replied_at) VALUES
+(1, 2, 'SUGGESTION', 'Đề xuất lắp thêm camera góc ngã tư Hàm Nghi', 'Khu vực ngã tư Hàm Nghi buổi tối khá đông xe máy, đề xuất tăng cường camera giám sát giao thông.', 5, 'RESOLVED', 'Trung tâm đã tiếp nhận và đưa điểm nút Hàm Nghi vào danh sách lắp đặt quý tới.', 1, '2026-12-28 10:15:00'),
+(2, 3, 'COMPLIMENT', 'Khen ngợi tốc độ phản hồi của Đội 115', 'Giao diện báo cáo nhanh và lực lượng hỗ trợ rất kịp thời, cảm ơn đội ngũ.', 5, 'OPEN', NULL, NULL, NULL);
+
+-- 12. SYSTEM_ANNOUNCEMENTS
+INSERT IGNORE INTO system_announcements (id, message, level, is_active, updated_by) VALUES
+(1, 'CẢNH BÁO AN NINH ĐÔ THỊ: Trung tâm Chỉ huy đang trực chiến 24/7 — Khi phát hiện cháy nổ hoặc tai nạn khẩn cấp, vui lòng bấm nút SOS hoặc gọi 113 / 114 / 115 ngay lập tức.', 'CRITICAL', TRUE, 1);

@@ -12,6 +12,7 @@ import com.urbansecurity.repository.RoleRepository;
 import com.urbansecurity.repository.UnitRepository;
 import com.urbansecurity.repository.UserRepository;
 import lombok.RequiredArgsConstructor;
+import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -23,6 +24,7 @@ public class UserService {
     private final UserRepository userRepository;
     private final RoleRepository roleRepository;
     private final UnitRepository unitRepository;
+    private final PasswordEncoder passwordEncoder;
 
     @Transactional(readOnly = true)
     public List<UserDto.Response> findAll(Integer roleId, String roleCode, DutyStatus dutyStatus) {
@@ -57,14 +59,13 @@ public class UserService {
                     .orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy đơn vị id=" + req.unitId()))
                 : null;
 
-        // shortcut: stores raw password placeholder until Spring Security BCrypt + JWT auth is added
         User user = User.builder()
                 .role(role)
                 .unit(unit)
                 .fullName(req.fullName())
                 .email(req.email())
                 .phone(req.phone())
-                .passwordHash(req.password())
+                .passwordHash(passwordEncoder.encode(req.password()))
                 .avatarUrl(req.avatarUrl())
                 .dutyStatus(req.dutyStatus() != null ? req.dutyStatus() : DutyStatus.OFFLINE)
                 .currentLat(req.currentLat())
@@ -99,7 +100,7 @@ public class UserService {
         user.setEmail(req.email());
         user.setPhone(req.phone());
         if (req.password() != null && !req.password().isBlank()) {
-            user.setPasswordHash(req.password());
+            user.setPasswordHash(passwordEncoder.encode(req.password()));
         }
         user.setAvatarUrl(req.avatarUrl());
         if (req.dutyStatus() != null) user.setDutyStatus(req.dutyStatus());
@@ -107,6 +108,15 @@ public class UserService {
         user.setCurrentLng(req.currentLng());
         if (req.status() != null) user.setStatus(req.status());
 
+        return UserDto.Response.from(userRepository.save(user));
+    }
+
+    @Transactional
+    public UserDto.Response updateMyDuty(Long id, UserDto.DutyUpdateRequest req) {
+        User user = getEntity(id);
+        if (req.dutyStatus() != null) user.setDutyStatus(req.dutyStatus());
+        if (req.currentLat() != null) user.setCurrentLat(req.currentLat());
+        if (req.currentLng() != null) user.setCurrentLng(req.currentLng());
         return UserDto.Response.from(userRepository.save(user));
     }
 

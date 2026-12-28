@@ -9,4 +9,5 @@ import java.util.List;
 public interface MediaFileRepository extends JpaRepository<MediaFile, Long> {
     List<MediaFile> findByIncidentIdOrderByCreatedAtAsc(Long incidentId);
     List<MediaFile> findByIncidentIdAndStageOrderByCreatedAtAsc(Long incidentId, MediaStage stage);
+    void deleteByIncidentId(Long incidentId);
 }

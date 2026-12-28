@@ -1,0 +1,201 @@
+================================================================================
+URBAN SECURITY — TỔNG HỢP TOÀN BỘ TÍNH NĂNG CỦA DỰ ÁN
+Cập nhật: 28/12/2026
+================================================================================
+
+1. TỔNG QUAN & KIẾN TRÚC CÔNG NGHỆ
+--------------------------------------------------------------------------------
+- Mục tiêu: Nền tảng quản lý an ninh đô thị và điều phối ứng cứu khẩn cấp đa lực
+  lượng (PCCC & CNCH, Y tế 115, CSGT, Trung tâm chỉ huy).
+- Backend (thư mục backend/):
+  + Java 17, Spring Boot 3.3.5, Spring Data JPA (Hibernate), Spring Validation.
+  + Spring Security + BCrypt + JWT (jjwt 0.12.6), phân quyền RBAC theo 5 vai trò.
+  + MySQL 8 (database: urban_security, 11 bảng), H2 in-memory cho bộ test.
+  + Springdoc OpenAPI / Swagger UI (/swagger-ui.html) có nút Authorize Bearer JWT.
+  + Maven Wrapper (mvnw / mvnw.cmd).
+- Frontend (thư mục frontend/):
+  + React 19, Vite 6, Tailwind CSS 4, Leaflet 1.9.4, Lucide SVG Icons.
+  + Giao diện Dark Mode OLED kết hợp Aurora Glassmorphism theo design system
+    (design-system/urban-security/MASTER.md & tokens.css), font Fira Code + Fira Sans.
+  + Hỗ trợ responsive (mobile 390px -> desktop 1440px), keyboard focus và
+    prefers-reduced-motion.
+- Nguyên mẫu bản đồ gốc: main.html (Leaflet + Esri Vệ tinh/Đường phố + ArcGIS
+  Geocoding + GPS + còi báo động).
+
+2. CƠ SỞ DỮ LIỆU (11 BẢNG TRONG MYSQL - urban_security)
+--------------------------------------------------------------------------------
+1) roles               : 5 vai trò (user, admin, firefighter, medical, traffic_police).
+2) units               : Đơn vị trực thuộc (TTCH, PCCC, Y tế 115, CSGT) kèm tọa độ GPS.
+3) users               : Tài khoản người dân & nhân sự lực lượng (duty_status, GPS).
+4) incident_types      : Loại sự cố kèm danh sách lực lượng gợi ý (default_agencies JSON).
+5) incidents           : Hồ sơ sự cố (mã tự sinh INC-YYYYMMDD-NNNN, severity, status, GPS).
+6) incident_dispatches : Lệnh điều phối đa lực lượng gắn với đơn vị/nhân sự & mốc giờ.
+7) incident_logs       : Nhật ký kiểm toán (audit trail) mọi thao tác xử lý sự cố.
+8) media_files         : Ảnh/video hiện trường theo 3 giai đoạn (REPORT_EVIDENCE,
+                         ON_SCENE, AFTER_RESOLVED).
+9) incident_reviews    : Đánh giá chất lượng ứng cứu (1-5 sao: tổng, tốc độ, chuyên nghiệp).
+10) notifications      : Thông báo tự động cho người báo cáo, điều hành và lực lượng.
+11) feedbacks          : Góp ý, đề xuất, báo lỗi, khiếu nại chung (rating 1-5 tùy chọn)
+                         và phản hồi từ Trung tâm điều hành.
+
+3. TÍNH NĂNG BACKEND (11 NHÓM API / ~56 ENDPOINT)
+--------------------------------------------------------------------------------
+3.1. Xác thực & Phân quyền (Authentication - /api/auth)
+- POST /api/auth/register : Đăng ký tài khoản người dân (mã hóa BCrypt, trả JWT).
+- POST /api/auth/login    : Đăng nhập bằng email hoặc số điện thoại (trả JWT + user).
+- GET  /api/auth/me       : Lấy thông tin tài khoản hiện tại từ Bearer JWT.
+- Phân quyền RBAC:
+  + Public: /api/auth/login, /api/auth/register, Swagger UI, /uploads/**,
+    GET /api/incident-types, GET /api/units.
+  + ADMIN: duyệt/từ chối/đóng/xóa sự cố; tạo/sửa/xóa lệnh điều phối; CRUD
+    đơn vị, nhân sự, loại sự cố, vai trò.
+  + ADMIN + PCCC + Y tế 115 + CSGT: cập nhật tiến độ lệnh điều phối.
+  + Mọi user đã đăng nhập: xem/tạo sự cố, upload media, xem/xóa/đọc thông báo,
+    gửi đánh giá khi sự cố RESOLVED, tự cập nhật trạng thái trực & GPS của mình,
+    gửi và quản lý góp ý của chính mình.
+- Bảo mật chống IDOR: Tự lấy danh tính người dùng từ JWT (@AuthenticationPrincipal),
+  kiểm tra quyền sở hữu (HTTP 403) khi sửa/xóa sự cố, đánh giá, media, thông báo,
+  góp ý và khi cập nhật trạng thái lệnh điều phối.
+
+3.2. Quản lý Sự cố & Nhật ký (Incidents - /api/incidents)
+- CRUD đầy đủ + lọc theo status và severity.
+- Tự sinh mã sự cố dạng INC-YYYYMMDD-NNNN.
+- Vòng đời trạng thái có kiểm soát:
+  + PATCH /{id}/verify  : Xác minh sự cố (PENDING -> VERIFIED).
+  + PATCH /{id}/reject  : Từ chối báo cáo sai/trùng (PENDING/VERIFIED -> REJECTED).
+  + PATCH /{id}/resolve : Đóng hồ sơ hoàn tất (VERIFIED/IN_PROGRESS -> RESOLVED).
+- Tự động ghi nhật ký (GET /{id}/logs) và gửi thông báo cho người báo cáo.
+- Xóa sự cố tự dọn sạch toàn bộ bản ghi liên quan (dispatches, logs, media,
+  reviews, notifications) và file vật lý trong uploads/.
+
+3.3. Điều phối đa lực lượng (Incident Dispatches - /api/dispatches)
+- Lọc theo incidentId, assigneeId hoặc status.
+- POST /api/dispatches: Điều phối đồng thời nhiều lực lượng theo batch; tự chuyển
+  sự cố sang IN_PROGRESS, ghi log và bắn thông báo tới nhân sự được giao.
+- State machine chuyển trạng thái chặt chẽ (PATCH /{id}/status):
+  ASSIGNED -> ACCEPTED -> EN_ROUTE -> ON_SCENE -> COMPLETED (hoặc CANCELLED).
+  Chặn chuyển nhảy cóc/ngược chiều (HTTP 400); tự lưu mốc giờ acceptedAt,
+  arrivedAt, completedAt; tự ghi log và báo về người dân + điều hành viên.
+
+3.4. Media hiện trường (Media Files - /api/media)
+- Upload ảnh/video multipart (tối đa 50MB, kiểm tra phần mở rộng hợp lệ) theo
+  3 giai đoạn: REPORT_EVIDENCE, ON_SCENE, AFTER_RESOLVED.
+- Lưu file local tại thư mục uploads/ và phục vụ tĩnh qua /uploads/**.
+- Xem danh sách theo incidentId/stage, xem chi tiết, xóa (dọn cả file vật lý).
+
+3.5. Đánh giá chất lượng & Thống kê đơn vị (Incident Reviews - /api/reviews)
+- Chỉ cho phép đánh giá khi sự cố đã ở trạng thái RESOLVED.
+- Chống đánh giá trùng cho cùng (sự cố, lệnh điều phối, người đánh giá) -> HTTP 409.
+- GET /api/reviews/stats/units: Thống kê điểm trung bình (tổng, tốc độ, chuyên
+  nghiệp) theo từng đơn vị.
+
+3.6. Thông báo (Notifications - /api/notifications)
+- Lấy danh sách theo userId (lọc theo isRead).
+- Đánh dấu đã đọc 1 thông báo (PATCH /{id}/read), đọc tất cả (PATCH /read-all),
+  và xóa thông báo (DELETE /{id}).
+
+3.7. Quản trị Đơn vị, Nhân sự, Loại sự cố & Vai trò
+- /api/units          : CRUD đơn vị, lọc theo agencyType.
+- /api/users          : CRUD người dùng/nhân sự (hash BCrypt), lọc theo roleId,
+                        roleCode, dutyStatus.
+- PATCH /api/users/me/duty : Nhân sự tự cập nhật trạng thái trực (AVAILABLE /
+                        BUSY / OFFLINE) và tọa độ GPS hiện tại.
+- /api/incident-types : CRUD loại sự cố + cấu hình defaultAgencies.
+- /api/roles          : CRUD vai trò hệ thống.
+
+3.8. Góp ý & Phản hồi chung (Feedbacks - /api/feedbacks)
+- GET /api/feedbacks (lọc category, status): Admin xem toàn bộ hộp thư;
+  Người dân/Lực lượng chỉ xem góp ý của chính mình.
+- POST /api/feedbacks: Mọi tài khoản đã đăng nhập đều gửi được (kèm rating 1-5 tùy chọn).
+- PATCH /api/feedbacks/{id}/reply: Chỉ Admin phản hồi và đổi trạng thái
+  (OPEN / IN_REVIEW / RESOLVED).
+- DELETE /api/feedbacks/{id}: Admin hoặc chủ sở hữu được xóa.
+
+3.9. Kiểm thử tự động
+- UrbanSecurityWorkflowTest (H2): Kiểm tra toàn bộ luồng nghiệp vụ sự cố ->
+  điều phối -> media -> đóng sự cố -> đánh giá -> thông báo -> xóa sự cố, và
+  luồng Auth/RBAC/IDOR (401, 403, đăng ký, đăng nhập email/SĐT, /users/me/duty,
+  /api/feedbacks).
+
+4. TÍNH NĂNG FRONTEND (frontend/)
+--------------------------------------------------------------------------------
+4.1. Đăng nhập & Đăng ký (AuthPage)
+- Bố cục 2 cột (Hero giới thiệu + thẻ kính Auth).
+- Đăng nhập bằng email hoặc SĐT; Đăng ký tài khoản người dân có kiểm tra mật khẩu
+  tối thiểu 6 ký tự và xác nhận mật khẩu.
+- 5 chip chọn nhanh tài khoản mẫu (Admin, PCCC, Y tế 115, CSGT, Người dân).
+- Lưu JWT trong localStorage, tự khôi phục phiên qua /api/auth/me, tự đăng xuất
+  khi token hết hạn (401), ẩn các tab quản trị với tài khoản không phải Admin.
+
+4.2. Bản đồ giám sát trực tiếp 3 lớp (SecurityMap - nâng cấp từ main.html)
+- Chuyển nền bản đồ Vệ tinh / Đường phố (Esri).
+- Tìm kiếm địa chỉ Việt Nam qua ArcGIS Geocoding + định vị GPS thiết bị.
+- Còi cảnh báo âm thanh (Web Audio API) kèm banner cảnh báo số sự cố CRITICAL.
+- 3 lớp dữ liệu bật/tắt trực tiếp từ database:
+  + Sự cố (marker màu theo mức độ, hiệu ứng nhịp thở cho CRITICAL đang mở +
+    vòng tròn vùng cảnh báo bán kính 80m-350m quanh sự cố đang mở).
+  + Đơn vị trực thuộc (badge PCCC / 115 / CSGT / TTCH kèm popup thông tin).
+  + Nhân sự đang trực (chấm màu theo AVAILABLE / BUSY / OFFLINE kèm popup).
+- Nhấp trực tiếp lên bản đồ để chọn tọa độ khi tạo sự cố mới.
+
+4.3. Báo cáo sự cố, SOS 1 chạm & Panel chi tiết sự cố
+- Nút SOS Khẩn cấp 1 chạm trên Topbar: tự lấy GPS thiết bị (có fallback) và mở
+  ngay form báo cáo điền sẵn mức độ CRITICAL.
+- Form tạo sự cố mới hỗ trợ chọn tọa độ trên bản đồ và đính kèm ảnh/video ngay.
+- Panel chi tiết sự cố (4 tab):
+  + Tổng quan: thông tin sự cố, nút Xác minh / Từ chối / Đóng / Xóa (Admin),
+    form Điều phối đa lực lượng tự gợi ý theo default_agencies, danh sách lệnh
+    điều phối kèm nút chuyển trạng thái nhanh.
+  + Media: xem thư viện ảnh/video, tải lên tệp mới theo giai đoạn, xóa tệp.
+  + Nhật ký: timeline đầy đủ các thao tác xử lý (incident_logs).
+  + Đánh giá: xem và gửi đánh giá 1-5 sao khi sự cố đã RESOLVED.
+- Xuất trực tiếp biên bản sự cố ra file Word thật (.docx) và PDF (.pdf) ngay
+  trên Panel chi tiết (không dùng màn hình máy in).
+
+4.4. KPI, Bảng danh sách sự cố & Xuất file (CSV / DOCX / PDF)
+- 5 thẻ KPI trực quan (Tổng sự cố, Chờ duyệt, Đang xử lý, Khẩn cấp đang mở,
+  Nhân sự sẵn sàng).
+- Bảng sự cố lọc theo trạng thái & mức độ, nhấp dòng để bay tới vị trí và mở
+  Panel chi tiết.
+- Xuất danh sách sự cố đang lọc ra file CSV (UTF-8 BOM), Word (.docx) hoặc PDF (.pdf).
+
+4.5. Điều phối & Nhiệm vụ lực lượng (DispatchesView)
+- Lọc lệnh theo trạng thái và bộ lọc "Chỉ nhiệm vụ của tôi".
+- Bấm chuyển trạng thái từng bước theo state machine, nhập ghi chú tiến độ / kết
+  quả, tải nhanh ảnh hiện trường và nhảy nhanh tới sự cố trên bản đồ.
+
+4.6. Thao tác nhanh cho Lực lượng trên Topbar
+- Đổi trạng thái trực nhanh (Sẵn sàng / Bận / Ngoại tuyến) và nút GPS cập nhật
+  tọa độ hiện tại trực tiếp lên bản đồ (gọi PATCH /api/users/me/duty).
+
+4.7. Quản trị hệ thống (dành cho Admin)
+- Đơn vị & Nhân sự (UnitsUsersView): CRUD đơn vị (lọc theo lực lượng) và CRUD
+  nhân sự/người dùng (lọc theo vai trò, trạng thái trực).
+- Danh mục hệ thống (CatalogView): CRUD loại sự cố (tích chọn default_agencies)
+  và CRUD vai trò hệ thống.
+
+4.8. Ngăn kéo Thông báo (NotificationDrawer)
+- Chuông thông báo có badge đếm số chưa đọc; hỗ trợ đánh dấu đọc 1 mục, đọc tất
+  cả, xóa thông báo và nhấp vào thông báo để mở thẳng sự cố tương ứng.
+
+4.9. Góp ý & Phản hồi (FeedbacksView)
+- Mục riêng trên Sidebar cho mọi tài khoản: form gửi góp ý mới (phân loại, tiêu
+  đề, nội dung, chấm sao 1-5 tùy chọn), bộ lọc phân loại/trạng thái, xem phản hồi
+  từ Trung tâm điều hành; Admin có khung trả lời và cập nhật trạng thái trực tiếp.
+
+5. TÀI KHOẢN MẪU & HƯỚNG DẪN CHẠY NHANH
+--------------------------------------------------------------------------------
+- Mật khẩu chung cho cả 7 tài khoản mẫu: 123456
+  + Admin      : admin@security.vn       (SĐT: 0901000001)
+  + PCCC       : hung.pccc@security.vn   (SĐT: 0904000004)
+  + Y tế 115   : lan.115@security.vn     (SĐT: 0905000005)
+  + CSGT       : tuan.csgt@security.vn   (SĐT: 0906000006)
+  + Người dân  : khoi.tran@gmail.com     (SĐT: 0902000002)
+
+- Cách chạy (Windows):
+  + MySQL 8 đang chạy ở localhost:3306 (user: root, pass: 12345678, db: urban_security).
+  + Backend  (cổng 8080): cd backend  -> .\mvnw.cmd spring-boot:run
+  + Frontend (cổng 5173): cd frontend -> npm.cmd run dev
+  + Truy cập Web       : http://localhost:5173/
+  + Truy cập Swagger UI: http://localhost:8080/swagger-ui.html
+================================================================================

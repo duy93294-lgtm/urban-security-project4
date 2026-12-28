@@ -3,12 +3,14 @@ package com.urbansecurity.controller;
 import com.urbansecurity.dto.ApiResponse;
 import com.urbansecurity.dto.DispatchDto;
 import com.urbansecurity.entity.enums.DispatchStatus;
+import com.urbansecurity.security.UserPrincipal;
 import com.urbansecurity.service.IncidentDispatchService;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.List;
@@ -35,9 +37,14 @@ public class IncidentDispatchController {
     }
 
     @PostMapping
-    public ResponseEntity<ApiResponse<List<DispatchDto.Response>>> dispatchBatch(@Valid @RequestBody DispatchDto.CreateBatchRequest req) {
+    public ResponseEntity<ApiResponse<List<DispatchDto.Response>>> dispatchBatch(
+            @AuthenticationPrincipal UserPrincipal principal,
+            @Valid @RequestBody DispatchDto.CreateBatchRequest req
+    ) {
+        DispatchDto.CreateBatchRequest effective = principal != null
+                ? new DispatchDto.CreateBatchRequest(req.incidentId(), principal.id(), req.agencies()) : req;
         return ResponseEntity.status(HttpStatus.CREATED)
-                .body(ApiResponse.created("Điều phối lực lượng thành công", dispatchService.dispatchBatch(req)));
+                .body(ApiResponse.created("Điều phối lực lượng thành công", dispatchService.dispatchBatch(effective)));
     }
 
     @PutMapping("/{id}")
@@ -47,10 +54,14 @@ public class IncidentDispatchController {
 
     @PatchMapping("/{id}/status")
     public ResponseEntity<ApiResponse<DispatchDto.Response>> updateStatus(
+            @AuthenticationPrincipal UserPrincipal principal,
             @PathVariable Long id,
             @Valid @RequestBody DispatchDto.UpdateStatusRequest req
     ) {
-        return ResponseEntity.ok(ApiResponse.ok("Cập nhật trạng thái điều phối thành công", dispatchService.updateStatus(id, req)));
+        dispatchService.assertAssigneeOrAdmin(id, principal);
+        DispatchDto.UpdateStatusRequest effective = principal != null
+                ? new DispatchDto.UpdateStatusRequest(req.status(), principal.id(), req.resultNote(), req.note()) : req;
+        return ResponseEntity.ok(ApiResponse.ok("Cập nhật trạng thái điều phối thành công", dispatchService.updateStatus(id, effective)));
     }
 
     @DeleteMapping("/{id}")

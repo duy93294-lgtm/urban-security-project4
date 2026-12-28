@@ -3,6 +3,8 @@ package com.urbansecurity.dto;
 import com.urbansecurity.entity.User;
 import com.urbansecurity.entity.enums.DutyStatus;
 import com.urbansecurity.entity.enums.UserStatus;
+import jakarta.validation.constraints.DecimalMax;
+import jakarta.validation.constraints.DecimalMin;
 import jakarta.validation.constraints.Email;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
@@ -40,6 +42,12 @@ public final class UserDto {
             BigDecimal currentLat,
             BigDecimal currentLng,
             UserStatus status
+    ) {}
+
+    public record DutyUpdateRequest(
+            DutyStatus dutyStatus,
+            @DecimalMin("-90.0") @DecimalMax("90.0") BigDecimal currentLat,
+            @DecimalMin("-180.0") @DecimalMax("180.0") BigDecimal currentLng
     ) {}
 
     public record Response(

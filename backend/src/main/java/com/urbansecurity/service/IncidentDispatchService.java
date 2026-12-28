@@ -5,8 +5,10 @@ import com.urbansecurity.entity.*;
 import com.urbansecurity.entity.enums.DispatchStatus;
 import com.urbansecurity.entity.enums.IncidentStatus;
 import com.urbansecurity.exception.BadRequestException;
+import com.urbansecurity.exception.ForbiddenException;
 import com.urbansecurity.exception.ResourceNotFoundException;
 import com.urbansecurity.repository.*;
+import com.urbansecurity.security.UserPrincipal;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -35,6 +37,7 @@ public class IncidentDispatchService {
     private final UserRepository userRepository;
     private final IncidentLogRepository incidentLogRepository;
     private final NotificationRepository notificationRepository;
+    private final RealtimeEventService realtimeEventService;
 
     @Transactional(readOnly = true)
     public List<DispatchDto.Response> findAll(Long incidentId, Long assigneeId, DispatchStatus status) {
@@ -105,6 +108,7 @@ public class IncidentDispatchService {
             }
             created.add(DispatchDto.Response.from(dispatch));
         }
+        realtimeEventService.broadcast("DISPATCH_CHANGED", Map.of("action", "CREATED", "incidentId", incident.getId()));
         return created;
     }
 
@@ -164,13 +168,23 @@ public class IncidentDispatchService {
                     "Điều phối #" + dispatch.getId() + " (" + incident.getCode() + "): " + target,
                     note);
         }
+        realtimeEventService.broadcast("DISPATCH_CHANGED", Map.of("action", target.name(), "incidentId", incident.getId()));
 
         return DispatchDto.Response.from(dispatch);
+    }
+
+    public void assertAssigneeOrAdmin(Long id, UserPrincipal principal) {
+        if (principal == null || principal.isAdmin()) return;
+        IncidentDispatch dispatch = getEntity(id);
+        if (dispatch.getAssignee() == null || !dispatch.getAssignee().getId().equals(principal.id())) {
+            throw new ForbiddenException("Bạn chỉ có thể cập nhật lệnh điều phối được giao cho mình");
+        }
     }
 
     @Transactional
     public void delete(Long id) {
         dispatchRepository.delete(getEntity(id));
+        realtimeEventService.broadcast("DISPATCH_CHANGED", Map.of("action", "DELETED", "dispatchId", id));
     }
 
     private User getUser(Long id) {

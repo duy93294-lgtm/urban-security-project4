@@ -9,11 +9,13 @@ import com.urbansecurity.entity.User;
 import com.urbansecurity.entity.enums.IncidentStatus;
 import com.urbansecurity.exception.BadRequestException;
 import com.urbansecurity.exception.ConflictException;
+import com.urbansecurity.exception.ForbiddenException;
 import com.urbansecurity.exception.ResourceNotFoundException;
 import com.urbansecurity.repository.IncidentDispatchRepository;
 import com.urbansecurity.repository.IncidentRepository;
 import com.urbansecurity.repository.IncidentReviewRepository;
 import com.urbansecurity.repository.UserRepository;
+import com.urbansecurity.security.UserPrincipal;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -87,6 +89,14 @@ public class IncidentReviewService {
         review.setProfessionalismRating(req.professionalismRating());
         review.setComment(req.comment());
         return SecondaryDtos.ReviewResponse.from(reviewRepository.save(review));
+    }
+
+    public void assertOwnerOrAdmin(Long id, UserPrincipal principal) {
+        if (principal == null || principal.isAdmin()) return;
+        IncidentReview review = getEntity(id);
+        if (!review.getReviewer().getId().equals(principal.id())) {
+            throw new ForbiddenException("Bạn chỉ có thể chỉnh sửa hoặc xóa đánh giá của chính mình");
+        }
     }
 
     @Transactional

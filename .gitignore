@@ -1,6 +1,8 @@
 # Build & runtime outputs
 backend/target/
 backend/uploads/
+frontend/node_modules/
+frontend/dist/
 *.zip
 
 # IDE & OS

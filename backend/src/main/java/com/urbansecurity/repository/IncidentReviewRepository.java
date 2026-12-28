@@ -9,6 +9,7 @@ import java.util.List;
 
 public interface IncidentReviewRepository extends JpaRepository<IncidentReview, Long> {
     List<IncidentReview> findByIncidentIdOrderByCreatedAtDesc(Long incidentId);
+    void deleteByIncidentId(Long incidentId);
     boolean existsByIncidentIdAndDispatchIdAndReviewerId(Long incidentId, Long dispatchId, Long reviewerId);
     boolean existsByIncidentIdAndDispatchIsNullAndReviewerId(Long incidentId, Long reviewerId);
 

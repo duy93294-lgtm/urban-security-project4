@@ -153,3 +153,33 @@ CREATE TABLE IF NOT EXISTS notifications (
     FOREIGN KEY (incident_id) REFERENCES incidents(id) ON DELETE SET NULL,
     INDEX idx_notif_user_read (user_id, is_read)
 );
+
+-- 5. GENERAL FEEDBACKS & SUGGESTIONS
+CREATE TABLE IF NOT EXISTS feedbacks (
+    id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+    user_id BIGINT UNSIGNED NOT NULL,
+    category ENUM('SUGGESTION', 'COMPLAINT', 'APP_BUG', 'COMPLIMENT') NOT NULL DEFAULT 'SUGGESTION',
+    title VARCHAR(200) NOT NULL,
+    content TEXT NOT NULL,
+    rating TINYINT UNSIGNED NULL CHECK (rating BETWEEN 1 AND 5),
+    status ENUM('OPEN', 'IN_REVIEW', 'RESOLVED') NOT NULL DEFAULT 'OPEN',
+    admin_reply TEXT NULL,
+    replied_by BIGINT UNSIGNED NULL,
+    replied_at TIMESTAMP NULL,
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE,
+    FOREIGN KEY (replied_by) REFERENCES users(id) ON DELETE SET NULL,
+    INDEX idx_feedback_status_cat (status, category)
+);
+
+-- 6. SYSTEM BROADCAST ANNOUNCEMENTS (TOP TICKER)
+CREATE TABLE IF NOT EXISTS system_announcements (
+    id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+    message VARCHAR(500) NOT NULL,
+    level ENUM('INFO', 'WARNING', 'CRITICAL') NOT NULL DEFAULT 'CRITICAL',
+    is_active BOOLEAN NOT NULL DEFAULT TRUE,
+    updated_by BIGINT UNSIGNED NULL,
+    updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+    FOREIGN KEY (updated_by) REFERENCES users(id) ON DELETE SET NULL,
+    INDEX idx_announcement_active (is_active, updated_at)
+);
