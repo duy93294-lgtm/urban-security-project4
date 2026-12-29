@@ -1,5 +1,6 @@
 package com.urbansecurity;
 
+import com.fasterxml.jackson.databind.ObjectMapper;
 import com.urbansecurity.dto.AuthDto;
 import com.urbansecurity.dto.DispatchDto;
 import com.urbansecurity.dto.IncidentDto;
@@ -42,6 +43,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 class UrbanSecurityWorkflowTest {
 
     @Autowired private MockMvc mockMvc;
+    @Autowired private ObjectMapper objectMapper;
     @Autowired private AuthService authService;
     @Autowired private RoleRepository roleRepository;
     @Autowired private UnitRepository unitRepository;
@@ -259,6 +261,28 @@ class UrbanSecurityWorkflowTest {
                         .header("Authorization", "Bearer " + registered.token())
                         .contentType("application/json")
                         .content("{\"message\":\"Unauthorized broadcast\",\"level\":\"CRITICAL\"}"))
+                .andExpect(status().isForbidden());
+
+        // Support chat: citizen can open conversation, send message, read messages, cannot close status (403)
+        String convJson = mockMvc.perform(post("/api/support-chat/conversations")
+                        .header("Authorization", "Bearer " + registered.token())
+                        .contentType("application/json")
+                        .content("{\"subject\":\"Cần hỗ trợ khẩn\"}"))
+                .andExpect(status().isCreated())
+                .andReturn().getResponse().getContentAsString();
+        long convId = objectMapper.readTree(convJson).path("data").path("id").asLong();
+        mockMvc.perform(post("/api/support-chat/conversations/" + convId + "/messages")
+                        .header("Authorization", "Bearer " + registered.token())
+                        .contentType("application/json")
+                        .content("{\"content\":\"Xin chào tổng đài\"}"))
+                .andExpect(status().isCreated());
+        mockMvc.perform(get("/api/support-chat/conversations/" + convId + "/messages")
+                        .header("Authorization", "Bearer " + registered.token()))
+                .andExpect(status().isOk());
+        mockMvc.perform(patch("/api/support-chat/conversations/" + convId + "/status")
+                        .header("Authorization", "Bearer " + registered.token())
+                        .contentType("application/json")
+                        .content("{\"status\":\"CLOSED\"}"))
                 .andExpect(status().isForbidden());
     }
 }

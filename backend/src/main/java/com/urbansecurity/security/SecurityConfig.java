@@ -69,6 +69,7 @@ public class SecurityConfig {
                         // Admin-only incident lifecycle & catalog/user management
                         .requestMatchers(HttpMethod.PATCH, "/api/incidents/*/verify", "/api/incidents/*/reject", "/api/incidents/*/resolve").hasRole("ADMIN")
                         .requestMatchers(HttpMethod.PATCH, "/api/feedbacks/*/reply").hasRole("ADMIN")
+                        .requestMatchers(HttpMethod.PATCH, "/api/support-chat/conversations/*/status").hasRole("ADMIN")
                         .requestMatchers("/api/announcements/**").hasRole("ADMIN")
                         .requestMatchers(HttpMethod.DELETE, "/api/incidents/*").hasRole("ADMIN")
                         .requestMatchers(HttpMethod.POST, "/api/dispatches").hasRole("ADMIN")

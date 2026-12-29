@@ -6,6 +6,7 @@ import {
   Download,
   FileDown,
   FileText,
+  Headphones,
   LogOut,
   Map as MapIcon,
   Megaphone,
@@ -38,6 +39,8 @@ import DispatchesView from './components/DispatchesView';
 import UnitsUsersView from './components/UnitsUsersView';
 import CatalogView from './components/CatalogView';
 import FeedbacksView from './components/FeedbacksView';
+import SupportChatAdminView from './components/SupportChatAdminView';
+import SupportChatWidget from './components/SupportChatWidget';
 import NotificationDrawer from './components/NotificationDrawer';
 import { AnnouncementManagerModal, AnnouncementTicker } from './components/AnnouncementBanner';
 
@@ -45,6 +48,7 @@ const NAV_ITEMS = [
   { id: 'map', label: 'Bản đồ & Sự cố', icon: MapIcon, adminOnly: false },
   { id: 'dispatches', label: 'Điều phối & Lực lượng', icon: Send, adminOnly: false },
   { id: 'feedbacks', label: 'Góp ý & Phản hồi', icon: MessageSquare, adminOnly: false },
+  { id: 'support-chat', label: 'Chat hỗ trợ', icon: Headphones, adminOnly: true },
   { id: 'units-users', label: 'Đơn vị & Nhân sự', icon: Building2, adminOnly: true },
   { id: 'catalog', label: 'Danh mục hệ thống', icon: Settings, adminOnly: true },
 ];
@@ -98,6 +102,7 @@ export default function App() {
   const [announceOpen, setAnnounceOpen] = useState(false);
   const [sseConnected, setSseConnected] = useState(false);
   const [realtimeTick, setRealtimeTick] = useState(0);
+  const [chatTick, setChatTick] = useState(0);
   const [loading, setLoading] = useState(false);
   const [dutyBusy, setDutyBusy] = useState(false);
   const [toast, setToast] = useState(null);
@@ -220,6 +225,10 @@ export default function App() {
 
     es.addEventListener('FEEDBACK_CHANGED', () => {
       setRealtimeTick((n) => n + 1);
+    });
+
+    es.addEventListener('SUPPORT_CHAT_CHANGED', () => {
+      setChatTick((n) => n + 1);
     });
 
     return () => es.close();
@@ -769,6 +778,10 @@ export default function App() {
             <FeedbacksView currentUser={currentUser} realtimeTick={realtimeTick} onNotify={notify} />
           )}
 
+          {activeNav === 'support-chat' && isAdmin && (
+            <SupportChatAdminView currentUser={currentUser} chatTick={chatTick} onNotify={notify} />
+          )}
+
           {activeNav === 'units-users' && (
             <UnitsUsersView
               units={units}
@@ -840,12 +853,16 @@ export default function App() {
         onNotify={notify}
       />
 
+      {!isAdmin && (
+        <SupportChatWidget currentUser={currentUser} chatTick={chatTick} onNotify={notify} />
+      )}
+
       {/* Toast */}
       {toast && (
         <div
           role="status"
           aria-live="polite"
-          className={`fixed right-4 bottom-4 z-[1300] rounded-lg border px-4 py-2.5 text-xs font-medium shadow-xl ${
+          className={`fixed bottom-4 left-4 z-[1300] rounded-lg border px-4 py-2.5 text-xs font-medium shadow-xl ${
             toast.type === 'error'
               ? 'border-red-500/60 bg-red-950 text-red-100'
               : 'border-emerald-500/60 bg-emerald-950 text-emerald-100'

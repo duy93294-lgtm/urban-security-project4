@@ -183,3 +183,29 @@ CREATE TABLE IF NOT EXISTS system_announcements (
     FOREIGN KEY (updated_by) REFERENCES users(id) ON DELETE SET NULL,
     INDEX idx_announcement_active (is_active, updated_at)
 );
+
+-- 7. SUPPORT CHAT (CONVERSATIONS & MESSAGES)
+CREATE TABLE IF NOT EXISTS support_conversations (
+    id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+    user_id BIGINT UNSIGNED NOT NULL,
+    assigned_admin_id BIGINT UNSIGNED NULL,
+    subject VARCHAR(200) NOT NULL DEFAULT 'Hỗ trợ trực tuyến',
+    status ENUM('OPEN', 'CLOSED') NOT NULL DEFAULT 'OPEN',
+    last_message_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE,
+    FOREIGN KEY (assigned_admin_id) REFERENCES users(id) ON DELETE SET NULL,
+    INDEX idx_support_conv_status_last (status, last_message_at)
+);
+
+CREATE TABLE IF NOT EXISTS support_messages (
+    id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+    conversation_id BIGINT UNSIGNED NOT NULL,
+    sender_id BIGINT UNSIGNED NOT NULL,
+    content TEXT NOT NULL,
+    is_read BOOLEAN NOT NULL DEFAULT FALSE,
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    FOREIGN KEY (conversation_id) REFERENCES support_conversations(id) ON DELETE CASCADE,
+    FOREIGN KEY (sender_id) REFERENCES users(id) ON DELETE CASCADE,
+    INDEX idx_support_msg_conv_time (conversation_id, created_at)
+);

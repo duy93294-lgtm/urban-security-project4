@@ -110,3 +110,11 @@ INSERT IGNORE INTO feedbacks (id, user_id, category, title, content, rating, sta
 -- 12. SYSTEM_ANNOUNCEMENTS
 INSERT IGNORE INTO system_announcements (id, message, level, is_active, updated_by) VALUES
 (1, 'CẢNH BÁO AN NINH ĐÔ THỊ: Trung tâm Chỉ huy đang trực chiến 24/7 — Khi phát hiện cháy nổ hoặc tai nạn khẩn cấp, vui lòng bấm nút SOS hoặc gọi 113 / 114 / 115 ngay lập tức.', 'CRITICAL', TRUE, 1);
+
+-- 13 & 14. SUPPORT CHAT
+INSERT IGNORE INTO support_conversations (id, user_id, assigned_admin_id, subject, status, last_message_at, created_at) VALUES
+(1, 2, 1, 'Hỏi về cách gửi ảnh hiện trường sự cố', 'OPEN', '2026-12-28 10:35:00', '2026-12-28 10:30:00');
+
+INSERT IGNORE INTO support_messages (id, conversation_id, sender_id, content, is_read, created_at) VALUES
+(1, 1, 2, 'Chào Trung tâm, mình muốn hỏi làm sao đính kèm ảnh khi báo cáo sự cố khẩn cấp?', TRUE, '2026-12-28 10:30:00'),
+(2, 1, 1, 'Chào bạn! Bạn bấm nút Báo cáo sự cố (hoặc SOS), chọn tệp ảnh ở cuối form rồi gửi là được nhé.', FALSE, '2026-12-28 10:35:00');

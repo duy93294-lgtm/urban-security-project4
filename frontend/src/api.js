@@ -125,6 +125,13 @@ export const api = {
   createAnnouncement: (body) => request('/api/announcements', { method: 'POST', body: JSON.stringify(body) }),
   toggleAnnouncement: (id, active) => request(`/api/announcements/${id}/toggle${qs({ active })}`, { method: 'PATCH' }),
   deleteAnnouncement: (id) => request(`/api/announcements/${id}`, { method: 'DELETE' }),
+
+  // Support Chat
+  getSupportConversations: (status) => request(`/api/support-chat/conversations${qs({ status })}`),
+  openSupportConversation: (body) => request('/api/support-chat/conversations', { method: 'POST', body: JSON.stringify(body || {}) }),
+  getSupportMessages: (id) => request(`/api/support-chat/conversations/${id}/messages`),
+  sendSupportMessage: (id, content) => request(`/api/support-chat/conversations/${id}/messages`, { method: 'POST', body: JSON.stringify({ content }) }),
+  updateSupportConversationStatus: (id, status) => request(`/api/support-chat/conversations/${id}/status`, { method: 'PATCH', body: JSON.stringify({ status }) }),
 };
 
 export function mediaUrl(path) {
