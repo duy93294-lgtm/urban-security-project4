@@ -38,20 +38,29 @@ STT | Vai trò (role_code)   | Họ và tên              | Email               
 [CẤP 1] NGƯỜI DÂN (role_code: user)
 --------------------------------------------------------------------------------
 - Giao diện hiển thị:
-  + 3 tab Sidebar: "Bản đồ & Sự cố", "Điều phối & Lực lượng", "Góp ý & Phản hồi".
+  + 3 tab Sidebar: "Bản đồ & Sự cố", "Góp ý & Phản hồi", "Hồ sơ cá nhân" (ẩn tab tác chiến
+    nội bộ "Điều phối & Lực lượng", "Thống kê & Phân tích" và ẩn lớp bản đồ "Nhân sự").
   + Nút "SOS" khẩn cấp 1 chạm, nút "Báo cáo sự cố", Chuông thông báo cá nhân.
   + Bong bóng "Hỗ trợ" nổi góc phải dưới (Chat hỗ trợ trực tuyến 1-1 với Admin).
   + Ẩn các tab quản trị ("Chat hỗ trợ" hộp thư tổng, "Đơn vị & Nhân sự", "Danh mục hệ thống"),
     ẩn bộ chọn Trạng thái trực/GPS và ẩn nút "Thông báo lớn".
 - Quyền thực hiện:
-  + Xem bản đồ 3 lớp, danh sách sự cố, chi tiết, media, nhật ký và xuất CSV / DOCX / PDF.
+  + Xem bản đồ 2 lớp (Sự cố, Đơn vị), danh sách sự cố, chi tiết, media, nhật ký và xuất
+    CSV / DOCX / PDF. Trong chi tiết 1 sự cố chỉ thấy lực lượng/đơn vị & trạng thái xử lý
+    (tự động ẩn tên cán bộ phụ trách và chỉ thị nội bộ).
   + Tạo báo cáo sự cố mới (reporterId tự lấy từ JWT) & sửa sự cố do chính mình báo cáo.
   + Upload ảnh/video hiện trường và xóa tệp media do chính mình tải lên.
   + Xem, đánh dấu đã đọc và xóa thông báo của chính mình.
-  + Gửi/sửa/xóa đánh giá (1–5 sao) cho sự cố đã ở trạng thái RESOLVED (chống trùng).
+  + Gửi/sửa/xóa đánh giá (1–5 sao) cho sự cố đã ở trạng thái RESOLVED (chống trùng — duy nhất
+    vai trò `user` được gửi đánh giá chất lượng ứng cứu).
   + Gửi, xem và xóa góp ý của chính mình trong "Góp ý & Phản hồi".
   + Mở phiên chat và nhắn tin trực tiếp với Trung tâm điều hành qua bong bóng "Hỗ trợ".
+  + Xem & tự cập nhật thông tin hồ sơ cá nhân (PATCH /api/users/me/profile) và tự đổi mật khẩu
+    bảo mật (PATCH /api/users/me/password) tại trang "Hồ sơ cá nhân".
 - Bị chặn (HTTP 403 Forbidden):
+  + Xem danh sách/chi tiết người dùng & nhân sự (GET /api/users, GET /api/users/{id} — chống lộ PII).
+  + Xem toàn bộ danh sách hoặc chi tiết lệnh điều phối nội bộ (GET /api/dispatches không kèm
+    incidentId, GET /api/dispatches/{id}).
   + Duyệt (verify), từ chối (reject), đóng (resolve) hoặc xóa sự cố.
   + Phát lệnh điều phối hoặc cập nhật trạng thái lệnh điều phối.
   + Xem/sửa/xóa thông báo, góp ý, đánh giá, media hoặc phiên chat của người khác (chống IDOR).
@@ -65,6 +74,8 @@ STT | Vai trò (role_code)   | Họ và tên              | Email               
       cập nhật GPS hiện tại lên bản đồ ngay trên thanh Topbar.
     * Tab "Điều phối & Lực lượng" tự bật lọc "Chỉ nhiệm vụ của tôi" kèm nút chuyển trạng thái
       từng bước và nút tải ảnh hiện trường.
+    * Tab "Thống kê & Phân tích" (biểu đồ Chart.js theo kỳ 7 ngày / 30 ngày / Tất cả,
+      thời gian tới hiện trường trung bình và bảng xếp hạng điểm sao các đơn vị).
 - Quyền thực hiện:
   + Toàn bộ quyền của Người dân CỘNG THÊM:
     * Tự cập nhật trạng thái trực & tọa độ GPS cá nhân (PATCH /api/users/me/duty).
@@ -72,6 +83,7 @@ STT | Vai trò (role_code)   | Họ và tên              | Email               
       (PATCH /api/dispatches/{id}/status: ASSIGNED -> ACCEPTED -> EN_ROUTE -> ON_SCENE -> COMPLETED / CANCELLED).
     * Tải ảnh hiện trường gắn với lệnh điều phối (ON_SCENE / AFTER_RESOLVED).
 - Bị chặn (HTTP 403 Forbidden):
+  + Tự gửi đánh giá chất lượng ứng cứu (POST /api/reviews — chỉ Người dân được đánh giá).
   + Cập nhật lệnh điều phối giao cho nhân sự khác (chống IDOR).
   + Toàn bộ quyền quản trị của Admin (duyệt/đóng/xóa sự cố, điều phối batch, quản trị
     đơn vị/nhân sự/danh mục, trả lời góp ý, đóng phiên chat, phát thông báo lớn).
@@ -79,8 +91,9 @@ STT | Vai trò (role_code)   | Họ và tên              | Email               
 [CẤP 3] QUẢN TRỊ VIÊN / TRUNG TÂM CHỈ HUY (role_code: admin)
 --------------------------------------------------------------------------------
 - Giao diện hiển thị:
-  + Đủ 6 tab Sidebar: "Bản đồ & Sự cố", "Điều phối & Lực lượng", "Góp ý & Phản hồi",
-    "Chat hỗ trợ" (hộp thư 2 cột), "Đơn vị & Nhân sự", "Danh mục hệ thống".
+  + Đủ 8 tab Sidebar: "Bản đồ & Sự cố", "Điều phối & Lực lượng", "Thống kê & Phân tích",
+    "Góp ý & Phản hồi", "Chat hỗ trợ" (hộp thư 2 cột), "Đơn vị & Nhân sự", "Danh mục hệ thống",
+    "Hồ sơ cá nhân".
   + Nút "Thông báo lớn" trên Topbar & nút "Sửa thông báo" ngay trên thanh chạy đầu trang.
   + Bộ chọn Trạng thái trực/GPS, nút SOS, Báo cáo sự cố, Chuông thông báo.
   + Không hiện bong bóng "Hỗ trợ" góc phải dưới (dùng tab "Chat hỗ trợ" tổng).
@@ -97,4 +110,5 @@ STT | Vai trò (role_code)   | Họ và tên              | Email               
     phiên chat (PATCH /api/support-chat/conversations/{id}/status).
   + Thông báo lớn chạy đầu trang: Tạo mới/phát ngay, chọn mức độ màu (INFO/WARNING/CRITICAL),
     bật/tắt và xóa lịch sử (/api/announcements/**).
+  + Lưu ý: Admin chỉ xem/quản trị đánh giá, không tự gửi đánh giá ứng cứu (POST /api/reviews -> 403).
 ================================================================================

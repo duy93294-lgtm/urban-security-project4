@@ -183,6 +183,22 @@ Cập nhật: 28/12/2026
   đề, nội dung, chấm sao 1-5 tùy chọn), bộ lọc phân loại/trạng thái, xem phản hồi
   từ Trung tâm điều hành; Admin có khung trả lời và cập nhật trạng thái trực tiếp.
 
+4.10. Thống kê & Phân tích An ninh (AnalyticsView — Chart.js)
+- Dành riêng cho Admin và Lực lượng hiện trường (ẩn với Người dân), cập nhật
+  realtime theo SSE và hỗ trợ lọc theo thời gian (7 ngày / 30 ngày / Tất cả).
+- 4 thẻ KPI: Tổng sự cố trong kỳ, Tỷ lệ đã giải quyết (%), Thời gian tới hiện
+  trường / xử lý trung bình (phút), Điểm hài lòng trung bình (/5.0).
+- 3 biểu đồ tương tác bằng Chart.js: Xu hướng sự cố theo ngày (Line), Phân bố
+  theo loại sự cố (Horizontal Bar), Tỷ lệ theo Mức độ / Trạng thái (Doughnut).
+- Bảng xếp hạng chất lượng ứng cứu các đơn vị từ API GET /api/reviews/stats/units.
+
+4.11. Trang Hồ sơ cá nhân (ProfileView)
+- Dành cho mọi tài khoản (truy cập qua Sidebar hoặc bấm thẳng vào tên tài khoản trên Topbar).
+- Hiển thị thẻ định danh (ảnh đại diện / chữ cái viết tắt, vai trò, đơn vị, trạng thái, ngày tham gia,
+  thống kê nhanh số sự cố đã báo & thông báo mới) và thanh đổi Trạng thái trực / GPS cho lực lượng & Admin.
+- Tự cập nhật thông tin cá nhân (PATCH /api/users/me/profile: họ tên, SĐT, email, avatarUrl — chống trùng).
+- Tự đổi mật khẩu bảo mật (PATCH /api/users/me/password: kiểm tra mật khẩu cũ + mã hóa BCrypt).
+
 5. TÀI KHOẢN MẪU & HƯỚNG DẪN CHẠY NHANH
 --------------------------------------------------------------------------------
 - Mật khẩu chung cho cả 7 tài khoản mẫu: 123456

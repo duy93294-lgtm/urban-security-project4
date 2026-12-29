@@ -4,6 +4,7 @@ import {
   Crosshair,
   Layers,
   MapPin,
+  MousePointerClick,
   Search,
   Volume2,
   VolumeX,
@@ -112,11 +113,13 @@ export default function SecurityMap({
   onPickLocation,
 }) {
   const containerRef = useRef(null);
+  const mapWrapperRef = useRef(null);
   const mapRef = useRef(null);
   const tileRef = useRef(null);
   const layersRef = useRef({ incidents: null, units: null, responders: null, search: null });
 
   const [mapStyle, setMapStyle] = useState('satellite');
+  const [mapActive, setMapActive] = useState(false);
   const [showLayers, setShowLayers] = useState({ incidents: true, units: true, responders: true });
   const [query, setQuery] = useState('');
   const [searching, setSearching] = useState(false);
@@ -131,7 +134,7 @@ export default function SecurityMap({
   // Initialize Leaflet map once
   useEffect(() => {
     if (!containerRef.current || mapRef.current) return;
-    const map = L.map(containerRef.current, { zoomControl: true }).setView([10.7725, 106.698], 13);
+    const map = L.map(containerRef.current, { zoomControl: true, scrollWheelZoom: false }).setView([10.7725, 106.698], 13);
     mapRef.current = map;
     layersRef.current = {
       incidents: L.layerGroup().addTo(map),
@@ -144,6 +147,38 @@ export default function SecurityMap({
       mapRef.current = null;
     };
   }, []);
+
+  // Sync Leaflet scrollWheelZoom with click-to-activate state
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map) return;
+    if (mapActive) {
+      map.scrollWheelZoom.enable();
+    } else {
+      map.scrollWheelZoom.disable();
+    }
+  }, [mapActive]);
+
+  // Deactivate map interaction when clicking outside or pressing Escape
+  useEffect(() => {
+    if (!mapActive) return;
+    const handleOutside = (e) => {
+      if (mapWrapperRef.current && !mapWrapperRef.current.contains(e.target)) {
+        setMapActive(false);
+      }
+    };
+    const handleKey = (e) => {
+      if (e.key === 'Escape') setMapActive(false);
+    };
+    document.addEventListener('mousedown', handleOutside);
+    document.addEventListener('touchstart', handleOutside);
+    document.addEventListener('keydown', handleKey);
+    return () => {
+      document.removeEventListener('mousedown', handleOutside);
+      document.removeEventListener('touchstart', handleOutside);
+      document.removeEventListener('keydown', handleKey);
+    };
+  }, [mapActive]);
 
   // Switch Esri Satellite / Street tiles
   useEffect(() => {
@@ -251,14 +286,19 @@ export default function SecurityMap({
     }
   }, [incidents, units, users, showLayers, selectedIncidentId, onSelectIncident]);
 
-  // Pan to selected incident
+  // Pan & re-center after split layout resize when selecting/closing an incident
   useEffect(() => {
     const map = mapRef.current;
-    if (!map || !selectedIncidentId) return;
-    const target = incidents.find((i) => i.id === selectedIncidentId);
-    if (target && target.lat != null && target.lng != null) {
-      map.panTo([Number(target.lat), Number(target.lng)], { animate: true });
-    }
+    if (!map) return;
+    const timer = window.setTimeout(() => {
+      map.invalidateSize();
+      if (!selectedIncidentId) return;
+      const target = incidents.find((i) => i.id === selectedIncidentId);
+      if (target && target.lat != null && target.lng != null) {
+        map.panTo([Number(target.lat), Number(target.lng)], { animate: true });
+      }
+    }, 60);
+    return () => window.clearTimeout(timer);
   }, [selectedIncidentId, incidents]);
 
   // Audio alarm interval (inherited from main.html)
@@ -418,11 +458,15 @@ export default function SecurityMap({
           {[
             { key: 'incidents', label: `Sự cố (${incidents.length})`, dot: '#EF4444' },
             { key: 'units', label: `Đơn vị (${units.length})`, dot: '#38BDF8' },
-            {
-              key: 'responders',
-              label: `Nhân sự (${users.filter((u) => u.currentLat != null).length})`,
-              dot: '#22C55E',
-            },
+            ...(users.length > 0
+              ? [
+                  {
+                    key: 'responders',
+                    label: `Nhân sự (${users.filter((u) => u.currentLat != null).length})`,
+                    dot: '#22C55E',
+                  },
+                ]
+              : []),
           ].map((layer) => (
             <label
               key={layer.key}
@@ -493,9 +537,43 @@ export default function SecurityMap({
         </div>
       )}
 
-      {/* Map container */}
-      <div className="relative h-[420px] w-full overflow-hidden rounded-lg border border-slate-700 bg-[#0B1220] lg:h-[460px]">
+      {/* Map container (click-to-activate scroll zoom) */}
+      <div
+        ref={mapWrapperRef}
+        onMouseDown={(e) => {
+          if (e.button === 0) setMapActive(true);
+        }}
+        onTouchStart={() => setMapActive(true)}
+        className={`relative h-[420px] w-full overflow-hidden rounded-lg border bg-[#0B1220] lg:h-[460px] ${
+          mapActive ? 'map-active' : 'map-inactive'
+        }`}
+      >
         <div ref={containerRef} className="h-full w-full" />
+
+        {/* Map Interaction State Indicator */}
+        <div
+          aria-live="polite"
+          className={`pointer-events-none absolute bottom-3 left-3 z-[1000] inline-flex items-center gap-2 rounded-full border px-3 py-1.5 text-[11px] font-semibold backdrop-blur transition-all duration-200 ${
+            mapActive
+              ? 'border-emerald-400/80 bg-emerald-950/90 text-emerald-200 shadow-[0_0_16px_rgba(34,197,94,0.45)]'
+              : 'border-slate-600/80 bg-[#0F172A]/85 text-slate-200'
+          }`}
+        >
+          {mapActive ? (
+            <>
+              <span className="h-2 w-2 rounded-full bg-[#22C55E] animate-pulse" aria-hidden="true" />
+              <span>ĐANG TƯƠNG TÁC VỚI BẢN ĐỒ</span>
+              <span className="hidden text-[10px] font-normal text-emerald-300/80 sm:inline">
+                · Cuộn để phóng to/thu nhỏ · Nhấn ra ngoài để thoát
+              </span>
+            </>
+          ) : (
+            <>
+              <MousePointerClick className="h-3.5 w-3.5 text-emerald-400" aria-hidden="true" />
+              <span>Nhấn vào bản đồ để bật chế độ tương tác</span>
+            </>
+          )}
+        </div>
 
         {/* Satellite / Street Switcher */}
         <div

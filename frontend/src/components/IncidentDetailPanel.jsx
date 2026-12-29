@@ -536,7 +536,8 @@ export default function IncidentDetailPanel({
                           </span>
                         </div>
                         <p className="mt-1 text-slate-400">
-                          {d.unitName || 'Chưa chọn đơn vị'} · {d.assigneeName || 'Chưa gán nhân sự'}
+                          {d.unitName || 'Chưa chọn đơn vị'}
+                          {d.assigneeName ? ` · ${d.assigneeName}` : ''}
                         </p>
                         {d.instruction && <p className="mt-1 text-slate-300">Chỉ thị: {d.instruction}</p>}
                         {d.resultNote && (
@@ -697,7 +698,11 @@ export default function IncidentDetailPanel({
 
         {tab === 'reviews' && (
           <div className="space-y-3">
-            {incident.status === 'RESOLVED' ? (
+            {currentUser?.roleCode !== 'user' ? (
+              <p className="rounded-md bg-[#0F172A] p-2.5 text-slate-400">
+                Chỉ người dân mới có quyền gửi đánh giá chất lượng ứng cứu.
+              </p>
+            ) : incident.status === 'RESOLVED' ? (
               <form onSubmit={handleReviewSubmit} className="space-y-2 rounded-md bg-[#0F172A] p-2.5">
                 <p className="font-semibold text-emerald-300">Gửi đánh giá chất lượng ứng cứu</p>
                 <div className="grid grid-cols-3 gap-2">

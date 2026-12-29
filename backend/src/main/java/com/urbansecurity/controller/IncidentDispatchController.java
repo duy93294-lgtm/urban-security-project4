@@ -3,6 +3,7 @@ package com.urbansecurity.controller;
 import com.urbansecurity.dto.ApiResponse;
 import com.urbansecurity.dto.DispatchDto;
 import com.urbansecurity.entity.enums.DispatchStatus;
+import com.urbansecurity.exception.ForbiddenException;
 import com.urbansecurity.security.UserPrincipal;
 import com.urbansecurity.service.IncidentDispatchService;
 import io.swagger.v3.oas.annotations.tags.Tag;
@@ -24,10 +25,27 @@ public class IncidentDispatchController {
 
     @GetMapping
     public ResponseEntity<ApiResponse<List<DispatchDto.Response>>> findAll(
+            @AuthenticationPrincipal UserPrincipal principal,
             @RequestParam(required = false) Long incidentId,
             @RequestParam(required = false) Long assigneeId,
             @RequestParam(required = false) DispatchStatus status
     ) {
+        if (principal != null && principal.isCitizen()) {
+            if (incidentId == null) {
+                throw new ForbiddenException("Người dân không có quyền xem toàn bộ danh sách điều phối nội bộ");
+            }
+            // Citizens viewing a single incident only see public agency/unit status, not internal orders or officer names
+            List<DispatchDto.Response> sanitized = dispatchService.findAll(incidentId, null, status).stream()
+                    .map(d -> new DispatchDto.Response(
+                            d.id(), d.incidentId(), d.incidentCode(),
+                            d.agencyType(), d.unitId(), d.unitName(),
+                            null, null, d.dispatchedById(), null,
+                            d.status(), null, d.resultNote(),
+                            d.assignedAt(), d.acceptedAt(), d.arrivedAt(), d.completedAt()
+                    ))
+                    .toList();
+            return ResponseEntity.ok(ApiResponse.ok(sanitized));
+        }
         return ResponseEntity.ok(ApiResponse.ok(dispatchService.findAll(incidentId, assigneeId, status)));
     }
 

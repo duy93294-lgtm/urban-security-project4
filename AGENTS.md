@@ -53,3 +53,20 @@ For any task affecting visual design, layout, styling, components, maps, forms, 
    - Use SVG icons (no emojis as UI icons), with `aria-hidden="true"` on decorative icons and `aria-label` on icon-only buttons.
    - Maintain 4.5:1 text contrast, visible keyboard focus rings, `cursor: pointer` on interactive controls, and `@media (prefers-reduced-motion: reduce)` support.
    - Touch targets >= 44x44px on interactive controls and clean responsive behavior across 375px, 768px, 1024px, and 1440px.
+
+---
+
+## 3. Testing Evidence & Auto-Sync `.txt` Docs (Always On)
+
+1. **No claim without evidence**:
+   - Never declare a feature, API, or user flow working unless backed by concrete runtime evidence from the current run (command/test output, real HTTP status & payload, DB state, or host-verified browser DOM/network/screenshot results).
+   - Any untested or blocked path must be explicitly reported as unverified/blocked—never inferred from code reading alone.
+
+2. **Auto-update `.txt` documentation after every test run**:
+   - Immediately after finishing any test or verification run (backend, frontend, or E2E browser), sync any newly verified changes, features, endpoints, roles, schema updates, libraries, or flows into the relevant root `.txt` files:
+     - `tinhNang.txt` (features)
+     - `phanQuyen_taiKhoan.txt` (roles, permissions, demo accounts)
+     - `chiTiet_bangSQL.txt` (SQL tables & relationships)
+     - `congNghe_thuVien.txt` (tech stack, languages, libraries, map integration)
+     - `luonghok.txt` (end-to-end study flows)
+   - Update only the `.txt` files affected by what was changed/tested, and list updated files (or confirm none needed changes) in the final reply.

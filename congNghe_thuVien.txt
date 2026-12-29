@@ -177,6 +177,12 @@ B. Danh sách các thư viện chức năng đã cài và tác dụng cụ thể
    - Tác dụng: Chuyển đổi mẫu báo cáo HTML khổ A4 thành file `.pdf` tải trực
      tiếp về máy người dùng (thay thế hoàn toàn hộp thoại in `window.print()`).
 
+5. `chart.js` (v4.6.4) & `react-chartjs-2` (v6.0.2)
+   - Tác dụng: Vẽ các biểu đồ thống kê tương tác có animation mượt trong tab
+     "Thống kê & Phân tích" (`AnalyticsView.jsx`): biểu đồ đường xu hướng sự cố
+     theo ngày, biểu đồ cột ngang theo loại sự cố và biểu đồ vòng (Doughnut)
+     theo mức độ / trạng thái.
+
 C. Các Web API chuẩn của trình duyệt (có sẵn, không cần cài thêm thư viện):
 1. `Fetch API`       : Gọi REST API Backend và gọi API tìm địa chỉ ArcGIS.
 2. `EventSource API` : Giữ kết nối SSE nhận sự kiện realtime từ Backend.

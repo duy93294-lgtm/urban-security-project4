@@ -79,9 +79,14 @@ public class SecurityConfig {
                         .requestMatchers(HttpMethod.PUT, "/api/units/**", "/api/users/**", "/api/incident-types/**", "/api/roles/**").hasRole("ADMIN")
                         .requestMatchers(HttpMethod.DELETE, "/api/units/**", "/api/users/**", "/api/incident-types/**", "/api/roles/**").hasRole("ADMIN")
 
-                        // Responders + Admin can update dispatch status
+                        // Responders + Admin can read users/responders and update dispatch status
+                        .requestMatchers(HttpMethod.GET, "/api/users", "/api/users/*", "/api/dispatches/*")
+                        .hasAnyRole("ADMIN", "FIREFIGHTER", "MEDICAL", "TRAFFIC_POLICE")
                         .requestMatchers(HttpMethod.PATCH, "/api/dispatches/*/status")
                         .hasAnyRole("ADMIN", "FIREFIGHTER", "MEDICAL", "TRAFFIC_POLICE")
+
+                        // Only citizens submit rescue quality reviews
+                        .requestMatchers(HttpMethod.POST, "/api/reviews").hasRole("USER")
 
                         .requestMatchers("/api/**").authenticated()
                         .anyRequest().permitAll()

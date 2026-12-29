@@ -79,6 +79,7 @@ export const api = {
 
   // Reviews
   getReviews: (incidentId) => request(`/api/reviews${qs({ incidentId })}`),
+  getUnitRatingStats: () => request('/api/reviews/stats/units'),
   createReview: (body) => request('/api/reviews', { method: 'POST', body: JSON.stringify(body) }),
   deleteReview: (id) => request(`/api/reviews/${id}`, { method: 'DELETE' }),
 
@@ -99,6 +100,8 @@ export const api = {
   createUser: (body) => request('/api/users', { method: 'POST', body: JSON.stringify(body) }),
   updateUser: (id, body) => request(`/api/users/${id}`, { method: 'PUT', body: JSON.stringify(body) }),
   updateMyDuty: (body) => request('/api/users/me/duty', { method: 'PATCH', body: JSON.stringify(body) }),
+  updateMyProfile: (body) => request('/api/users/me/profile', { method: 'PATCH', body: JSON.stringify(body) }),
+  changeMyPassword: (body) => request('/api/users/me/password', { method: 'PATCH', body: JSON.stringify(body) }),
   deleteUser: (id) => request(`/api/users/${id}`, { method: 'DELETE' }),
 
   // Incident Types

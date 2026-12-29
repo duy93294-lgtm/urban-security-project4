@@ -284,5 +284,34 @@ class UrbanSecurityWorkflowTest {
                         .contentType("application/json")
                         .content("{\"status\":\"CLOSED\"}"))
                 .andExpect(status().isForbidden());
+
+        // Tightened RBAC: citizen cannot list users (PII) or all dispatches -> 403, can view sanitized incident dispatches -> 200
+        mockMvc.perform(get("/api/users")
+                        .header("Authorization", "Bearer " + registered.token()))
+                .andExpect(status().isForbidden());
+        mockMvc.perform(get("/api/dispatches")
+                        .header("Authorization", "Bearer " + registered.token()))
+                .andExpect(status().isForbidden());
+        mockMvc.perform(get("/api/dispatches").param("incidentId", String.valueOf(otherInc.id()))
+                        .header("Authorization", "Bearer " + registered.token()))
+                .andExpect(status().isOk());
+
+        // Self-profile update & password change
+        mockMvc.perform(patch("/api/users/me/profile")
+                        .header("Authorization", "Bearer " + registered.token())
+                        .contentType("application/json")
+                        .content("{\"fullName\":\"Nguyễn Văn Đã Sửa\",\"phone\":\"0988777666\",\"email\":\"moi@example.com\",\"avatarUrl\":\"\"}"))
+                .andExpect(status().isOk());
+        mockMvc.perform(patch("/api/users/me/password")
+                        .header("Authorization", "Bearer " + registered.token())
+                        .contentType("application/json")
+                        .content("{\"currentPassword\":\"wrong123\",\"newPassword\":\"newpass123\"}"))
+                .andExpect(status().isBadRequest());
+        mockMvc.perform(patch("/api/users/me/password")
+                        .header("Authorization", "Bearer " + registered.token())
+                        .contentType("application/json")
+                        .content("{\"currentPassword\":\"123456\",\"newPassword\":\"newpass123\"}"))
+                .andExpect(status().isOk());
+        assertThat(authService.login(new AuthDto.LoginRequest("0988777666", "newpass123")).token()).isNotBlank();
     }
 }

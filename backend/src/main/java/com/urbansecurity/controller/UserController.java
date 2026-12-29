@@ -60,6 +60,30 @@ public class UserController {
                 userService.updateMyDuty(principal.id(), req)));
     }
 
+    @PatchMapping("/me/profile")
+    public ResponseEntity<ApiResponse<UserDto.Response>> updateMyProfile(
+            @AuthenticationPrincipal UserPrincipal principal,
+            @Valid @RequestBody UserDto.ProfileUpdateRequest req
+    ) {
+        if (principal == null) {
+            throw new UnauthorizedException("Vui lòng đăng nhập để tiếp tục");
+        }
+        return ResponseEntity.ok(ApiResponse.ok("Cập nhật hồ sơ cá nhân thành công",
+                userService.updateMyProfile(principal.id(), req)));
+    }
+
+    @PatchMapping("/me/password")
+    public ResponseEntity<ApiResponse<Void>> changeMyPassword(
+            @AuthenticationPrincipal UserPrincipal principal,
+            @Valid @RequestBody UserDto.ChangePasswordRequest req
+    ) {
+        if (principal == null) {
+            throw new UnauthorizedException("Vui lòng đăng nhập để tiếp tục");
+        }
+        userService.changeMyPassword(principal.id(), req);
+        return ResponseEntity.ok(ApiResponse.ok("Đổi mật khẩu thành công", null));
+    }
+
     @DeleteMapping("/{id}")
     public ResponseEntity<ApiResponse<Void>> delete(@PathVariable Long id) {
         userService.delete(id);

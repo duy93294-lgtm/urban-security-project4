@@ -242,6 +242,11 @@ Bước 5 — GPS thiết bị, Pick Mode & Còi báo động:
     -> lấy `e.latlng.lat`, `e.latlng.lng` truyền ngược về `CreateIncidentModal`.
   - Còi báo động: nút Loa bật `setInterval` mỗi 1.8 giây phát tiếng bíp 880Hz
     bằng `AudioContext` + `OscillatorNode` (Web Audio API) khi có sự cố CRITICAL.
+  - Cơ chế cuộn trang & Click-to-Activate Zoom (`.map-inactive` / `.map-active`):
+    mặc định `scrollWheelZoom` tắt nên rê chuột lăn vẫn cuộn trang bình thường;
+    nhấn chuột trái vào bản đồ -> bật `map.scrollWheelZoom.enable()` + viền sáng
+    xanh + nhãn "ĐANG TƯƠNG TÁC VỚI BẢN ĐỒ" để con lăn chỉ zoom bản đồ; nhấn ra
+    ngoài hoặc bấm `Esc` -> tự tắt để quay lại cuộn trang.
 
 ================================================================================
 6. LUỒNG NGHIỆP VỤ LÕI: SỰ CỐ -> ĐIỀU PHỐI -> XỬ LÝ -> ĐÓNG HỒ SƠ

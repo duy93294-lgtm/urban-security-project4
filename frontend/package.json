@@ -9,11 +9,13 @@
     "preview": "vite preview --port 5173"
   },
   "dependencies": {
+    "chart.js": "^4.6.4",
     "docx": "^9.21.0",
     "html2pdf.js": "^0.14.0",
     "leaflet": "^1.9.4",
     "lucide-react": "^0.511.0",
     "react": "^19.1.0",
+    "react-chartjs-2": "^6.0.2",
     "react-dom": "^19.1.0"
   },
   "devDependencies": {

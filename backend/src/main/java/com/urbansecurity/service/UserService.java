@@ -6,6 +6,7 @@ import com.urbansecurity.entity.Unit;
 import com.urbansecurity.entity.User;
 import com.urbansecurity.entity.enums.DutyStatus;
 import com.urbansecurity.entity.enums.UserStatus;
+import com.urbansecurity.exception.BadRequestException;
 import com.urbansecurity.exception.ConflictException;
 import com.urbansecurity.exception.ResourceNotFoundException;
 import com.urbansecurity.repository.RoleRepository;
@@ -118,6 +119,37 @@ public class UserService {
         if (req.currentLat() != null) user.setCurrentLat(req.currentLat());
         if (req.currentLng() != null) user.setCurrentLng(req.currentLng());
         return UserDto.Response.from(userRepository.save(user));
+    }
+
+    @Transactional
+    public UserDto.Response updateMyProfile(Long id, UserDto.ProfileUpdateRequest req) {
+        User user = getEntity(id);
+        String phone = req.phone().trim();
+        String email = (req.email() != null && !req.email().isBlank()) ? req.email().trim() : null;
+        if (!user.getPhone().equals(phone) && userRepository.existsByPhone(phone)) {
+            throw new ConflictException("Số điện thoại đã được sử dụng: " + phone);
+        }
+        if (email != null && !email.equals(user.getEmail()) && userRepository.existsByEmail(email)) {
+            throw new ConflictException("Email đã được sử dụng: " + email);
+        }
+        user.setFullName(req.fullName().trim());
+        user.setPhone(phone);
+        user.setEmail(email);
+        user.setAvatarUrl((req.avatarUrl() != null && !req.avatarUrl().isBlank()) ? req.avatarUrl().trim() : null);
+        return UserDto.Response.from(userRepository.save(user));
+    }
+
+    @Transactional
+    public void changeMyPassword(Long id, UserDto.ChangePasswordRequest req) {
+        User user = getEntity(id);
+        if (!passwordEncoder.matches(req.currentPassword(), user.getPasswordHash())) {
+            throw new BadRequestException("Mật khẩu hiện tại không chính xác");
+        }
+        if (req.currentPassword().equals(req.newPassword())) {
+            throw new BadRequestException("Mật khẩu mới phải khác mật khẩu hiện tại");
+        }
+        user.setPasswordHash(passwordEncoder.encode(req.newPassword()));
+        userRepository.save(user);
     }
 
     @Transactional
