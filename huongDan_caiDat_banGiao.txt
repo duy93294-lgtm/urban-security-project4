@@ -1,0 +1,152 @@
+================================================================================
+  URBAN SECURITY & MULTI-AGENCY EMERGENCY DISPATCH
+  HƯỚNG DẪN CÀI ĐẶT MÔI TRƯỜNG & BÀN GIAO DỰ ÁN (CHO MÁY MỚI)
+================================================================================
+
+Kho mã nguồn GitHub:
+  https://github.com/duy93294-lgtm/urban-security-project4
+
+================================================================================
+1. DANH SÁCH PHẦN MỀM BẮT BUỘC CÀI TRÊN MÁY MỚI (4 THỨ)
+================================================================================
+Để chạy được đầy đủ cả Backend, Frontend và Database, máy người nhận bàn giao
+chỉ cần cài đúng 4 phần mềm sau:
+
+1. Git
+   - Tác dụng: Tải (clone) mã nguồn từ GitHub về máy.
+   - Tải tại: https://git-scm.com/downloads
+   - Hoặc cài nhanh Windows: `winget install Git.Git`
+
+2. Java Development Kit (JDK) 17 — BẮT BUỘC bản JDK (có `javac`), KHÔNG dùng JRE
+   - Khuyên dùng: Eclipse Temurin JDK 17 LTS.
+   - Tải tại: https://adoptium.net/temurin/releases/?version=17
+   - Hoặc cài nhanh Windows: `winget install EclipseAdoptium.Temurin.17.JDK`
+   - Kiểm tra sau khi cài (mở PowerShell/CMD mới):
+       java -version   (phải hiện 17.x)
+       javac -version  (phải hiện javac 17.x)
+   - Lưu ý: KHÔNG cần cài Maven thủ công vì dự án đã tích hợp sẵn Maven Wrapper
+     (`backend/mvnw.cmd` trên Windows và `backend/mvnw` trên macOS/Linux).
+
+3. MySQL Server 8.0
+   - Tác dụng: Chạy cơ sở dữ liệu quan hệ `urban_security` (14 bảng SQL).
+   - Tải tại: https://dev.mysql.com/downloads/installer/ (chọn MySQL Server 8.0,
+     cổng mặc định `3306`, có thể cài kèm MySQL Workbench nếu muốn xem bảng trực quan).
+   - Cấu hình mặc định của dự án trong `backend/src/main/resources/application.properties`:
+       + Host / Port : localhost:3306
+       + Database    : urban_security (tự động tạo khi chạy Backend nếu chưa có)
+       + Username    : root
+       + Password    : 12345678
+   - Nếu máy bạn đặt mật khẩu root MySQL khác `12345678`, chỉ cần sửa dòng
+     `spring.datasource.password` trong `backend/src/main/resources/application.properties`
+     hoặc đặt biến môi trường `DB_PASSWORD=<mat_khau_cua_ban>` trước khi chạy.
+
+4. Node.js (phiên bản 18 LTS hoặc 20+ LTS, đi kèm sẵn npm)
+   - Tác dụng: Cài thư viện Frontend (React 19, Vite 6, Tailwind 4, Leaflet,
+     Chart.js, docx, html2pdf.js) và chạy máy chủ phát triển web.
+   - Tải tại: https://nodejs.org/
+   - Hoặc cài nhanh Windows: `winget install OpenJS.NodeJS.LTS`
+   - Kiểm tra:
+       node -v
+       npm.cmd -v
+
+================================================================================
+2. PHẦN MỀM TÙY CHỌN & LƯU Ý VỀ SKILL AI
+================================================================================
+- IDE / Trình soạn thảo: VS Code, IntelliJ IDEA, hoặc Antigravity.
+- Bộ skill AI (Ponytail + UI/UX Pro Max) & file luật `AGENTS.md`:
+  + ĐÃ NẰM SẴN trong repo Git (`.agents/skills/` và `AGENTS.md`), KHÔNG cần cài lại
+    khi mở chính dự án này!
+- Python 3 (KHÔNG bắt buộc để chạy web):
+  + Chỉ cần cài nếu muốn dùng script tra cứu cục bộ của skill `ui-ux-pro-max`
+    (`.agents/skills/ui-ux-pro-max/scripts/search.py`).
+- Internet khi sử dụng web:
+  + Cần có kết nối mạng để tải ảnh nền bản đồ Esri ArcGIS (Vệ tinh/Đường phố),
+    tìm kiếm địa chỉ ArcGIS GeocodeServer và font Google Fonts (`Fira Sans`/`Fira Code`).
+  + KHÔNG cần đăng ký Google Maps API key hay thẻ thanh toán.
+
+================================================================================
+3. CÁC BƯỚC CHẠY DỰ ÁN LẦN ĐẦU (COPY & CHẠY THEO THỨ TỰ)
+================================================================================
+
+[BƯỚC 1] Tải mã nguồn về máy:
+  git clone https://github.com/duy93294-lgtm/urban-security-project4.git
+  cd urban-security-project4
+
+[BƯỚC 2] Kiểm tra MySQL 8 đang chạy:
+  - Đảm bảo service MySQL (`MYSQL80` trên Windows) đang ở trạng thái Running
+    trên cổng `3306` với tài khoản `root` / `12345678` (hoặc mật khẩu bạn đã đổi).
+
+[BƯỚC 3] Khởi động Backend (Spring Boot — cổng 8080):
+  Mở cửa sổ Terminal / PowerShell thứ 1:
+    cd backend
+    .\mvnw.cmd spring-boot:run
+  - Lần chạy đầu tiên Maven Wrapper sẽ tự tải các thư viện Java (~1–2 phút),
+    tự tạo database `urban_security`, chạy `schema.sql` (14 bảng) và `data.sql`
+    (nạp sẵn 7 tài khoản mẫu + dữ liệu sự cố/điều phối).
+  - Thành công khi thấy dòng:
+    `Tomcat started on port 8080 (http)`
+    `Started UrbanSecurityApplication in ... seconds`
+
+[BƯỚC 4] Cài thư viện & khởi động Frontend (React + Vite — cổng 5173):
+  Mở cửa sổ Terminal / PowerShell thứ 2 (KHÔNG tắt cửa sổ Backend):
+    cd frontend
+    npm.cmd install
+    npm.cmd run dev
+  - Lệnh `npm.cmd install` chỉ cần chạy 1 lần đầu (hoặc sau khi pull bản cập nhật
+    có thêm thư viện mới trong `package.json`).
+  - Thành công khi thấy dòng:
+    `Local: http://localhost:5173/`
+
+[BƯỚC 5] Kiểm thử tự động (tùy chọn để xác nhận máy chạy chuẩn):
+  - Backend test (dùng H2 in-memory, không ảnh hưởng MySQL thật):
+      cd backend
+      .\mvnw.cmd test
+  - Frontend build production:
+      cd frontend
+      npm.cmd run build
+
+================================================================================
+4. ĐƯỜNG DẪN TRUY CẬP & TÀI KHOẢN ĐĂNG NHẬP TEST NHANH
+================================================================================
+- Giao diện Web App : http://localhost:5173/
+- Tài liệu API (Swagger UI): http://localhost:8080/swagger-ui/index.html
+
+Mật khẩu chung cho toàn bộ tài khoản mẫu: `123456`
+  1. Admin (Quản trị / Chỉ huy) : admin@security.vn       (SĐT: 0901000001)
+  2. PCCC (Lực lượng hiện trường): hung.pccc@security.vn   (SĐT: 0904000004)
+  3. Y tế 115 (Lực lượng)       : lan.115@security.vn     (SĐT: 0905000005)
+  4. CSGT (Lực lượng)           : tuan.csgt@security.vn   (SĐT: 0906000006)
+  5. Người dân                  : khoi.tran@gmail.com     (SĐT: 0902000002)
+
+(Trên màn hình Đăng nhập có sẵn 5 nút chọn nhanh các tài khoản demo trên.)
+
+================================================================================
+5. CÁC LỖI HAY GẶP TRÊN WINDOWS & CÁCH KHẮC PHỤC NGAY
+================================================================================
+1. Lỗi PowerShell: `npm.ps1 cannot be loaded because running scripts is disabled`
+   -> Cách xử lý: Dùng `npm.cmd install` và `npm.cmd run dev` thay vì `npm`.
+
+2. Lỗi `javac was not found in JAVA_HOME` hoặc `could not open ...\jre-1.8\lib\amd64\jvm.cfg`
+   -> Nguyên nhân: Máy còn sót đường dẫn JRE 8 cũ (`Oracle\Java\javapath`) trong PATH.
+   -> Cách xử lý: Đặt biến môi trường `JAVA_HOME` trỏ tới thư mục JDK 17
+      (VD: `C:\Program Files\Eclipse Adoptium\jdk-17.0.21.10002-hotspot`) và
+      đưa `%JAVA_HOME%\bin` lên ĐẦU biến `PATH`, sau đó mở lại terminal mới.
+
+3. Lỗi Backend không kết nối được MySQL (`Access denied for user 'root'`)
+   -> Cách xử lý: Kiểm tra mật khẩu MySQL trong `backend/src/main/resources/application.properties`
+      (`spring.datasource.password`) khớp với mật khẩu root của máy bạn.
+
+4. Lỗi `Port 8080 was already in use` hoặc cổng `5173` đang bận
+   -> Cách xử lý: Tắt chương trình/terminal cũ đang chiếm cổng 8080 hoặc 5173,
+      sau đó chạy lại lệnh khởi động.
+
+================================================================================
+6. CÁC FILE TÀI LIỆU CÓ SẴN TRONG REPO (NÊN ĐỌC KHI NHẬN BÀN GIAO)
+================================================================================
+- `huongDan_caiDat_banGiao.txt` : File này — hướng dẫn cài đặt & chạy trên máy mới.
+- `tinhNang.txt`                : Tổng hợp toàn bộ tính năng hiện có của hệ thống.
+- `phanQuyen_taiKhoan.txt`      : Chi tiết 7 tài khoản demo & ma trận phân quyền từng cấp.
+- `chiTiet_bangSQL.txt`         : Mô tả chi tiết 14 bảng SQL, khóa ngoại và sơ đồ ERD.
+- `congNghe_thuVien.txt`        : Ngôn ngữ, công nghệ, thư viện cài đặt & tác dụng từng cái.
+- `luonghok.txt`                : Giải thích từng bước các luồng hoạt động để học/bảo vệ.
+================================================================================
