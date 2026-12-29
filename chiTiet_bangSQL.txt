@@ -1,0 +1,371 @@
+================================================================================
+URBAN SECURITY — CHI TIẾT CẤU TRÚC, TÁC DỤNG & TÍNH NĂNG CỦA 14 BẢNG SQL
+Database: urban_security (MySQL 8, UTF-8 / utf8mb4_unicode_ci)
+Nguồn DDL: backend/src/main/resources/schema.sql
+Cập nhật: 29/12/2026
+================================================================================
+
+MỤC LỤC 14 BẢNG THEO 7 NHÓM NGHIỆP VỤ
+--------------------------------------------------------------------------------
+Nhóm 1 — Phân quyền, Đơn vị & Người dùng : roles, units, users
+Nhóm 2 — Sự cố & Điều phối đa lực lượng  : incident_types, incidents,
+                                           incident_dispatches, incident_logs
+Nhóm 3 — Tư liệu hiện trường             : media_files
+Nhóm 4 — Đánh giá & Thông báo            : incident_reviews, notifications
+Nhóm 5 — Góp ý & Phản hồi chung          : feedbacks
+Nhóm 6 — Thông báo lớn toàn hệ thống     : system_announcements
+Nhóm 7 — Chat hỗ trợ trực tuyến          : support_conversations, support_messages
+
+================================================================================
+NHÓM 1: PHÂN QUYỀN, ĐƠN VỊ & NGƯỜI DÙNG
+================================================================================
+
+1. BẢNG `roles` (Vai trò hệ thống)
+--------------------------------------------------------------------------------
+- Tác dụng: Định nghĩa các cấp bậc phân quyền (RBAC) trong toàn hệ thống.
+  Dữ liệu mặc định gồm 5 vai trò: `user`, `admin`, `firefighter`, `medical`,
+  `traffic_police`.
+- Cột chính & Ràng buộc:
+  + id   (TINYINT UNSIGNED PK AUTO_INCREMENT)
+  + code (VARCHAR(30) NOT NULL UNIQUE): mã quyền chuẩn để Spring Security sinh
+         authority dạng `ROLE_<CODE_UPPER>` (VD: `ROLE_ADMIN`, `ROLE_FIREFIGHTER`).
+  + name (VARCHAR(100) NOT NULL): tên hiển thị tiếng Việt.
+- Quan hệ: Được tham chiếu bởi `users.role_id`.
+- Tính năng sử dụng:
+  + Backend: `SecurityConfig`, `JwtAuthFilter` (gắn quyền vào JWT), `AuthService`
+    (gán mặc định `user` khi đăng ký), CRUD `/api/roles` (Admin).
+  + Frontend: Ẩn/hiện tab Sidebar và nút thao tác theo vai trò; CRUD trong tab
+    "Danh mục hệ thống".
+
+2. BẢNG `units` (Đơn vị / Trạm ứng cứu trực thuộc)
+--------------------------------------------------------------------------------
+- Tác dụng: Lưu danh sách các cơ quan, đội/trạm ứng cứu (Trung tâm Chỉ huy,
+  Đội PCCC & CNCH, Trạm Cấp cứu 115, Đội CSGT) kèm địa chỉ và tọa độ GPS đóng quân.
+- Cột chính & Ràng buộc:
+  + id          (BIGINT UNSIGNED PK AUTO_INCREMENT)
+  + name        (VARCHAR(150) NOT NULL): tên đơn vị.
+  + agency_type (ENUM: 'FIREFIGHTER', 'MEDICAL', 'TRAFFIC_POLICE', 'COMMAND_CENTER').
+  + phone, address (VARCHAR): thông tin liên hệ và trụ sở.
+  + lat, lng    (DECIMAL(10,7)): tọa độ trụ sở để hiển thị lên bản đồ.
+  + is_active   (BOOLEAN DEFAULT TRUE): trạng thái hoạt động của đơn vị.
+  + created_at  (TIMESTAMP).
+- Quan hệ: Được tham chiếu bởi `users.unit_id` và `incident_dispatches.unit_id`.
+- Tính năng sử dụng:
+  + Backend: CRUD `/api/units` (lọc theo `agencyType`), thống kê điểm đánh giá
+    theo đơn vị (`GET /api/reviews/stats/units`).
+  + Frontend: Lớp marker "Đơn vị" trên bản đồ Leaflet (`PCCC / 115 / CSGT / TTCH`),
+    chọn đơn vị trong form điều phối đa lực lượng, và CRUD trong tab "Đơn vị & Nhân sự".
+
+3. BẢNG `users` (Người dân & Nhân sự lực lượng)
+--------------------------------------------------------------------------------
+- Tác dụng: Lưu toàn bộ tài khoản đăng nhập (cả người dân, admin và lực lượng
+  ứng cứu), mật khẩu mã hóa BCrypt, đơn vị trực thuộc, trạng thái trực và vị trí
+  GPS hiện tại của nhân sự ngoài hiện trường.
+- Cột chính & Ràng buộc:
+  + id            (BIGINT UNSIGNED PK AUTO_INCREMENT)
+  + role_id       (TINYINT UNSIGNED NOT NULL, FK -> roles.id)
+  + unit_id       (BIGINT UNSIGNED NULL, FK -> units.id; người dân để NULL)
+  + full_name     (VARCHAR(120) NOT NULL)
+  + email         (VARCHAR(150) UNIQUE NULL)
+  + phone         (VARCHAR(20) NOT NULL UNIQUE): dùng làm định danh đăng nhập cùng email.
+  + password_hash (VARCHAR(255) NOT NULL): chuỗi băm BCrypt.
+  + avatar_url    (VARCHAR(500))
+  + duty_status   (ENUM: 'OFFLINE', 'AVAILABLE', 'BUSY', DEFAULT 'OFFLINE'): trạng thái trực.
+  + current_lat, current_lng (DECIMAL(10,7) NULL): vị trí GPS thực tế của nhân sự.
+  + status        (ENUM: 'ACTIVE', 'LOCKED', DEFAULT 'ACTIVE'): khóa/mở tài khoản.
+  + created_at, updated_at (TIMESTAMP).
+- Quan hệ: Là bảng trung tâm, được tham chiếu bởi hầu hết các bảng nghiệp vụ
+  (`incidents`, `incident_dispatches`, `incident_logs`, `media_files`,
+  `incident_reviews`, `notifications`, `feedbacks`, `system_announcements`,
+  `support_conversations`, `support_messages`).
+- Tính năng sử dụng:
+  + Backend: `/api/auth/login`, `/register`, `/me`, CRUD `/api/users` (lọc theo
+    `roleId`, `roleCode`, `dutyStatus`), `PATCH /api/users/me/duty` (tự cập nhật
+    trạng thái trực & GPS).
+  + Frontend: Đăng nhập/Đăng ký, lớp marker "Nhân sự" trên bản đồ (chấm màu theo
+    `duty_status`), KPI "Nhân sự sẵn sàng", cụm đổi trạng thái trực + GPS trên
+    Topbar, và CRUD trong tab "Đơn vị & Nhân sự".
+
+================================================================================
+NHÓM 2: SỰ CỐ, ĐIỀU PHỐI ĐA LỰC LƯỢNG & NHẬT KÝ
+================================================================================
+
+4. BẢNG `incident_types` (Danh mục loại sự cố)
+--------------------------------------------------------------------------------
+- Tác dụng: Phân loại các tình huống khẩn cấp (Cháy nổ, Tai nạn giao thông,
+  Cấp cứu y tế, Tai nạn phức hợp / Cứu nạn) và định nghĩa sẵn tổ hợp lực lượng
+  nên điều phối mặc định cho từng loại.
+- Cột chính & Ràng buộc:
+  + id               (TINYINT UNSIGNED PK AUTO_INCREMENT)
+  + code             (VARCHAR(50) NOT NULL UNIQUE): VD `FIRE`, `TRAFFIC_ACCIDENT`, `RESCUE`.
+  + name             (VARCHAR(100) NOT NULL)
+  + default_agencies (JSON): mảng gợi ý lực lượng, VD `["FIREFIGHTER", "MEDICAL"]`.
+- Quan hệ: Được tham chiếu bởi `incidents.incident_type_id`.
+- Tính năng sử dụng:
+  + Backend: CRUD `/api/incident-types`.
+  + Frontend: Chọn loại sự cố khi báo cáo; tự động tích sẵn các lực lượng gợi ý
+    khi Admin mở form "Điều phối lực lượng"; CRUD trong tab "Danh mục hệ thống".
+
+5. BẢNG `incidents` (Hồ sơ sự cố khẩn cấp — bảng lõi của hệ thống)
+--------------------------------------------------------------------------------
+- Tác dụng: Lưu toàn bộ thông tin các vụ việc/sự cố an ninh đô thị từ lúc tiếp
+  nhận (báo cáo người dân, gọi tổng đài 113/114/115, SOS) đến khi xác minh,
+  điều phối xử lý và đóng hồ sơ.
+- Cột chính & Ràng buộc:
+  + id               (BIGINT UNSIGNED PK AUTO_INCREMENT)
+  + code             (VARCHAR(30) NOT NULL UNIQUE): mã tự sinh dạng `INC-YYYYMMDD-NNNN`.
+  + incident_type_id (TINYINT UNSIGNED NOT NULL, FK -> incident_types.id)
+  + source           (ENUM: 'USER_REPORT', 'HOTLINE_CALL', 'ADMIN_MANUAL')
+  + reporter_id      (BIGINT UNSIGNED NULL, FK -> users.id)
+  + verified_by      (BIGINT UNSIGNED NULL, FK -> users.id): Admin duyệt/từ chối.
+  + title, description (VARCHAR(200), TEXT)
+  + severity         (ENUM: 'LOW', 'MEDIUM', 'HIGH', 'CRITICAL', DEFAULT 'MEDIUM')
+  + status           (ENUM: 'PENDING', 'VERIFIED', 'IN_PROGRESS', 'RESOLVED', 'REJECTED')
+  + address          (VARCHAR(255))
+  + lat, lng         (DECIMAL(10,7) NOT NULL): tọa độ hiện trường bắt buộc.
+  + created_at, verified_at, resolved_at (TIMESTAMP): mốc thời gian đo hiệu suất xử lý.
+  + Indexes: `idx_incidents_status_severity (status, severity)`, `idx_incidents_location (lat, lng)`.
+- Quan hệ: Cha của `incident_dispatches`, `incident_logs`, `media_files`,
+  `incident_reviews`, `notifications`. Khi xóa sự cố qua `IncidentService.delete`,
+  hệ thống dọn sạch cả 5 bảng con và file vật lý trong `uploads/`.
+- Tính năng sử dụng:
+  + Backend: `/api/incidents` (CRUD, `verify`, `reject`, `resolve`, `logs`),
+    phát sự kiện Realtime SSE `INCIDENT_CHANGED`.
+  + Frontend: Lớp marker sự cố + vòng tròn vùng cảnh báo (`L.circle`) trên bản đồ,
+    5 thẻ KPI, nút SOS 1 chạm, bảng danh sách sự cố + lọc, Panel chi tiết, và
+    xuất báo cáo CSV / DOCX / PDF.
+
+6. BẢNG `incident_dispatches` (Lệnh điều phối đa lực lượng)
+--------------------------------------------------------------------------------
+- Tác dụng: Một sự cố phức hợp (VD: tai nạn gây cháy có người bị thương) cần
+  nhiều lực lượng cùng xử lý. Bảng này lưu từng lệnh điều phối riêng cho từng
+  lực lượng (PCCC, 115, CSGT), theo dõi chặt tiến độ và mốc thời gian phản ứng.
+- Cột chính & Ràng buộc:
+  + id            (BIGINT UNSIGNED PK AUTO_INCREMENT)
+  + incident_id   (BIGINT UNSIGNED NOT NULL, FK -> incidents.id ON DELETE CASCADE)
+  + agency_type   (ENUM: 'FIREFIGHTER', 'MEDICAL', 'TRAFFIC_POLICE')
+  + unit_id       (BIGINT UNSIGNED NULL, FK -> units.id)
+  + assignee_id   (BIGINT UNSIGNED NULL, FK -> users.id): nhân sự được giao.
+  + dispatched_by (BIGINT UNSIGNED NOT NULL, FK -> users.id): Admin phát lệnh.
+  + status        (ENUM: 'ASSIGNED', 'ACCEPTED', 'EN_ROUTE', 'ON_SCENE', 'COMPLETED', 'CANCELLED')
+  + instruction   (TEXT): chỉ thị điều phối ban đầu.
+  + result_note   (TEXT): báo cáo kết quả xử lý hiện trường.
+  + assigned_at, accepted_at, arrived_at, completed_at (TIMESTAMP): 4 mốc giờ
+                  tự ghi theo state machine để đo tốc độ phản hồi thực tế.
+  + Index: `idx_dispatch_assignee_status (assignee_id, status)`.
+- Quan hệ: Thuộc `incidents`; được tham chiếu bởi `incident_logs`, `media_files`,
+  `incident_reviews` (`ON DELETE SET NULL`).
+- Tính năng sử dụng:
+  + Backend: `/api/dispatches` (điều phối batch `POST`, state machine `PATCH /{id}/status`
+    chống nhảy cóc/ngược chiều & chống IDOR), phát SSE `DISPATCH_CHANGED`.
+  + Frontend: Form điều phối đa lực lượng trong Panel chi tiết, tab "Điều phối &
+    Lực lượng" (bấm chuyển trạng thái từng bước, nhập kết quả, lọc "Chỉ nhiệm vụ của tôi").
+
+7. BẢNG `incident_logs` (Nhật ký kiểm toán / Audit Trail)
+--------------------------------------------------------------------------------
+- Tác dụng: Lưu vết bất biến (timeline) mọi hành động xảy ra với một sự cố
+  (`CREATE_INCIDENT`, `VERIFY_INCIDENT`, `DISPATCH_AGENCY`, `UPDATE_STATUS_*`,
+  `RESOLVE_INCIDENT`, `REJECT_INCIDENT`) để minh bạch hóa quá trình xử lý và
+  đưa vào biên bản DOCX/PDF.
+- Cột chính & Ràng buộc:
+  + id          (BIGINT UNSIGNED PK AUTO_INCREMENT)
+  + incident_id (BIGINT UNSIGNED NOT NULL, FK -> incidents.id ON DELETE CASCADE)
+  + dispatch_id (BIGINT UNSIGNED NULL, FK -> incident_dispatches.id ON DELETE SET NULL)
+  + actor_id    (BIGINT UNSIGNED NOT NULL, FK -> users.id): ai thực hiện.
+  + action      (VARCHAR(100) NOT NULL): mã hành động.
+  + note        (TEXT): mô tả/ghi chú chi tiết.
+  + created_at  (TIMESTAMP).
+- Quan hệ: Thuộc `incidents`, liên kết tùy chọn tới `incident_dispatches`.
+- Tính năng sử dụng:
+  + Backend: Tự động ghi trong `IncidentService` & `IncidentDispatchService`;
+    đọc qua `GET /api/incidents/{id}/logs`.
+  + Frontend: Tab "Nhật ký" trong Panel chi tiết sự cố và mục "Nhật ký xử lý"
+    trong file biên bản `.docx` / `.pdf`.
+
+================================================================================
+NHÓM 3: TƯ LIỆU HIỆN TRƯỜNG
+================================================================================
+
+8. BẢNG `media_files` (Ảnh & Video hiện trường)
+--------------------------------------------------------------------------------
+- Tác dụng: Quản lý ảnh và video bằng chứng gắn với sự cố theo đúng 3 giai đoạn
+  nghiệp vụ: lúc người dân báo cáo, lúc lực lượng đang xử lý tại hiện trường, và
+  sau khi đã giải quyết xong.
+- Cột chính & Ràng buộc:
+  + id            (BIGINT UNSIGNED PK AUTO_INCREMENT)
+  + incident_id   (BIGINT UNSIGNED NOT NULL, FK -> incidents.id ON DELETE CASCADE)
+  + dispatch_id   (BIGINT UNSIGNED NULL, FK -> incident_dispatches.id ON DELETE SET NULL)
+  + uploaded_by   (BIGINT UNSIGNED NOT NULL, FK -> users.id)
+  + file_url      (VARCHAR(500) NOT NULL): đường dẫn phục vụ tĩnh `/uploads/<uuid>.<ext>`.
+  + thumbnail_url (VARCHAR(500))
+  + media_type    (ENUM: 'IMAGE', 'VIDEO')
+  + stage         (ENUM: 'REPORT_EVIDENCE', 'ON_SCENE', 'AFTER_RESOLVED')
+  + caption       (VARCHAR(255))
+  + file_size_kb  (INT UNSIGNED)
+  + created_at    (TIMESTAMP).
+  + Index: `idx_media_incident_stage (incident_id, stage)`.
+- Tính năng sử dụng:
+  + Backend: `/api/media/upload` (multipart tối đa 50MB, kiểm tra phần mở rộng),
+    `GET /api/media`, `DELETE /api/media/{id}` (chống IDOR + xóa file vật lý).
+  + Frontend: Đính kèm ảnh khi tạo sự cố, tab "Media" trong Panel chi tiết, và
+    nút tải nhanh "Ảnh hiện trường" trong tab "Điều phối & Lực lượng".
+
+================================================================================
+NHÓM 4: ĐÁNH GIÁ & THÔNG BÁO
+================================================================================
+
+9. BẢNG `incident_reviews` (Đánh giá chất lượng ứng cứu sau sự cố)
+--------------------------------------------------------------------------------
+- Tác dụng: Cho phép người dân/người dùng chấm điểm chất lượng phục vụ sau khi
+  sự cố đã được đóng (`RESOLVED`), chấm theo 3 tiêu chí (tổng thể, tốc độ phản
+  hồi, tính chuyên nghiệp) cho toàn sự cố hoặc riêng từng lệnh điều phối/đơn vị.
+- Cột chính & Ràng buộc:
+  + id                     (BIGINT UNSIGNED PK AUTO_INCREMENT)
+  + incident_id            (BIGINT UNSIGNED NOT NULL, FK -> incidents.id ON DELETE CASCADE)
+  + dispatch_id            (BIGINT UNSIGNED NULL, FK -> incident_dispatches.id ON DELETE SET NULL)
+  + reviewer_id            (BIGINT UNSIGNED NOT NULL, FK -> users.id)
+  + rating                 (TINYINT UNSIGNED NOT NULL CHECK 1..5)
+  + response_speed_rating  (TINYINT UNSIGNED CHECK 1..5)
+  + professionalism_rating (TINYINT UNSIGNED CHECK 1..5)
+  + comment                (TEXT)
+  + created_at             (TIMESTAMP).
+  + UNIQUE KEY `uq_review_once (incident_id, dispatch_id, reviewer_id)`: chống
+    spam đánh giá trùng lặp (trả HTTP 409 Conflict).
+- Tính năng sử dụng:
+  + Backend: `/api/reviews` (chặn nếu sự cố chưa `RESOLVED`, chống IDOR khi
+    sửa/xóa), `GET /api/reviews/stats/units` (tính điểm trung bình theo đơn vị).
+  + Frontend: Tab "Đánh giá" trong Panel chi tiết sự cố.
+
+10. BẢNG `notifications` (Thông báo cá nhân theo sự kiện)
+--------------------------------------------------------------------------------
+- Tác dụng: Lưu hộp thư thông báo tự động gửi tới từng tài khoản khi có sự kiện
+  liên quan (người dân nhận tin khi sự cố được xác minh/điều phối/hoàn tất; nhân
+  sự nhận lệnh điều phối khẩn; điều hành nhận cập nhật từ hiện trường).
+- Cột chính & Ràng buộc:
+  + id          (BIGINT UNSIGNED PK AUTO_INCREMENT)
+  + user_id     (BIGINT UNSIGNED NOT NULL, FK -> users.id ON DELETE CASCADE)
+  + incident_id (BIGINT UNSIGNED NULL, FK -> incidents.id ON DELETE SET NULL)
+  + title       (VARCHAR(200) NOT NULL)
+  + body        (TEXT)
+  + is_read     (BOOLEAN DEFAULT FALSE)
+  + created_at  (TIMESTAMP).
+  + Index: `idx_notif_user_read (user_id, is_read)`.
+- Tính năng sử dụng:
+  + Backend: Tự sinh trong `IncidentService` & `IncidentDispatchService`; API
+    `/api/notifications` (chống IDOR theo JWT, đọc 1, đọc tất cả, xóa).
+  + Frontend: Chuông thông báo có badge đếm chưa đọc trên Topbar & Ngăn kéo
+    `NotificationDrawer` (bấm vào thông báo nhảy thẳng tới sự cố tương ứng).
+
+================================================================================
+NHÓM 5: GÓP Ý & PHẢN HỒI CHUNG
+================================================================================
+
+11. BẢNG `feedbacks` (Góp ý, đề xuất, báo lỗi & khiếu nại chung)
+--------------------------------------------------------------------------------
+- Tác dụng: Lưu các phản ánh/góp ý chung của người dân và lực lượng KHÔNG bắt
+  buộc gắn với một sự cố cụ thể (VD: đề xuất lắp camera/đèn đường, báo lỗi app,
+  khiếu nại, khen ngợi) kèm phản hồi chính thức từ Admin.
+- Cột chính & Ràng buộc:
+  + id          (BIGINT UNSIGNED PK AUTO_INCREMENT)
+  + user_id     (BIGINT UNSIGNED NOT NULL, FK -> users.id ON DELETE CASCADE)
+  + category    (ENUM: 'SUGGESTION', 'COMPLAINT', 'APP_BUG', 'COMPLIMENT')
+  + title       (VARCHAR(200) NOT NULL)
+  + content     (TEXT NOT NULL)
+  + rating      (TINYINT UNSIGNED NULL CHECK 1..5): chấm điểm hài lòng tùy chọn.
+  + status      (ENUM: 'OPEN', 'IN_REVIEW', 'RESOLVED', DEFAULT 'OPEN')
+  + admin_reply (TEXT NULL): nội dung trả lời của Trung tâm điều hành.
+  + replied_by  (BIGINT UNSIGNED NULL, FK -> users.id ON DELETE SET NULL)
+  + replied_at  (TIMESTAMP NULL)
+  + created_at  (TIMESTAMP).
+  + Index: `idx_feedback_status_cat (status, category)`.
+- Tính năng sử dụng:
+  + Backend: `/api/feedbacks` (Admin xem tất cả & trả lời qua `PATCH /{id}/reply`;
+    User chỉ thấy & xóa góp ý của mình), phát SSE `FEEDBACK_CHANGED`.
+  + Frontend: Tab "Góp ý & Phản hồi" (`FeedbacksView.jsx`) trên Sidebar.
+
+================================================================================
+NHÓM 6: THÔNG BÁO LỚN TOÀN HỆ THỐNG
+================================================================================
+
+12. BẢNG `system_announcements` (Thông báo lớn chạy đầu trang)
+--------------------------------------------------------------------------------
+- Tác dụng: Lưu các thông báo khẩn cấp hoặc thông báo đặc biệt do Admin phát
+  toàn hệ thống để chạy chữ ngang (từ phải sang trái, lặp liên tục) ở đỉnh trên
+  cùng mọi trang của tất cả tài khoản (kể cả màn Đăng nhập).
+- Cột chính & Ràng buộc:
+  + id         (BIGINT UNSIGNED PK AUTO_INCREMENT)
+  + message    (VARCHAR(500) NOT NULL): nội dung dòng chữ chạy.
+  + level      (ENUM: 'INFO', 'WARNING', 'CRITICAL', DEFAULT 'CRITICAL'): quyết
+               định màu nền thanh thông báo (xanh / vàng cam / đỏ).
+  + is_active  (BOOLEAN NOT NULL DEFAULT TRUE): trạng thái đang phát hay đã tắt.
+  + updated_by (BIGINT UNSIGNED NULL, FK -> users.id ON DELETE SET NULL)
+  + updated_at (TIMESTAMP).
+  + Index: `idx_announcement_active (is_active, updated_at)`.
+- Tính năng sử dụng:
+  + Backend: `GET /api/announcements/active` (public), CRUD & bật/tắt
+    `/api/announcements/**` (Admin only; bật cái mới tự tắt cái cũ), phát SSE
+    `ANNOUNCEMENT_CHANGED`.
+  + Frontend: Thanh chạy `AnnouncementTicker` trên đầu mọi trang + Hộp thoại
+    `AnnouncementManagerModal` cho Admin.
+
+================================================================================
+NHÓM 7: CHAT HỖ TRỢ TRỰC TUYẾN
+================================================================================
+
+13. BẢNG `support_conversations` (Phiên hội thoại hỗ trợ)
+--------------------------------------------------------------------------------
+- Tác dụng: Quản lý từng phiên chat hỗ trợ 1-1 giữa người dân/lực lượng với
+  Trung tâm điều hành, giúp Admin phân loại hộp thư (đang mở / đã đóng), biết
+  ai đang phụ trách và sắp xếp hội thoại có tin nhắn mới nhất lên đầu.
+- Cột chính & Ràng buộc:
+  + id                (BIGINT UNSIGNED PK AUTO_INCREMENT)
+  + user_id           (BIGINT UNSIGNED NOT NULL, FK -> users.id ON DELETE CASCADE)
+  + assigned_admin_id (BIGINT UNSIGNED NULL, FK -> users.id ON DELETE SET NULL)
+  + subject           (VARCHAR(200) NOT NULL DEFAULT 'Hỗ trợ trực tuyến')
+  + status            (ENUM: 'OPEN', 'CLOSED', DEFAULT 'OPEN')
+  + last_message_at   (TIMESTAMP): mốc tin cuối để sắp xếp hộp thư mới nhất trước.
+  + created_at        (TIMESTAMP).
+  + Index: `idx_support_conv_status_last (status, last_message_at)`.
+- Tính năng sử dụng:
+  + Backend: `GET / POST /api/support-chat/conversations`, `PATCH /{id}/status`
+    (Admin đóng/mở phiên), chống IDOR.
+  + Frontend: Danh sách hộp thư bên trái của `SupportChatAdminView.jsx` (Admin)
+    và tự mở/tiếp tục phiên `OPEN` ở `SupportChatWidget.jsx` (Người dân/Lực lượng).
+
+14. BẢNG `support_messages` (Nội dung tin nhắn hỗ trợ)
+--------------------------------------------------------------------------------
+- Tác dụng: Lưu từng tin nhắn trao đổi bên trong một phiên `support_conversations`,
+  hỗ trợ đếm số tin chưa đọc (`is_read`) cho cả 2 phía và đồng bộ tức thì qua SSE.
+- Cột chính & Ràng buộc:
+  + id              (BIGINT UNSIGNED PK AUTO_INCREMENT)
+  + conversation_id (BIGINT UNSIGNED NOT NULL, FK -> support_conversations.id ON DELETE CASCADE)
+  + sender_id       (BIGINT UNSIGNED NOT NULL, FK -> users.id ON DELETE CASCADE)
+  + content         (TEXT NOT NULL)
+  + is_read         (BOOLEAN NOT NULL DEFAULT FALSE): tự động cập nhật TRUE khi
+                    đối phương mở xem luồng tin nhắn.
+  + created_at      (TIMESTAMP).
+  + Index: `idx_support_msg_conv_time (conversation_id, created_at)` giúp tải
+           lịch sử chat theo thứ tự thời gian cực nhanh.
+- Tính năng sử dụng:
+  + Backend: `GET / POST /api/support-chat/conversations/{id}/messages` (chặn gửi
+    khi phiên `CLOSED`, chống IDOR, phát SSE `SUPPORT_CHAT_CHANGED`).
+  + Frontend: Khung hội thoại bong bóng chat trong `SupportChatWidget.jsx` và
+    `SupportChatAdminView.jsx`, badge đếm tin chưa đọc.
+
+================================================================================
+SƠ ĐỒ QUAN HỆ TỔNG THỂ (TÓM TẮT ERD)
+================================================================================
+  roles (1) ──────────< users (N) >────────── (0..1) units
+                          │
+     ┌────────────────────┼──────────────────────┬───────────────────┬──────────────────┐
+     ▼                    ▼                      ▼                   ▼                  ▼
+  incidents         notifications            feedbacks     system_announcements  support_conversations
+  (FK: type,        (FK: user,              (FK: user,     (FK: updated_by)      (FK: user, admin)
+   reporter,         incident)               replied_by)                                │
+   verified_by)                                                                         ▼ (CASCADE)
+     │                                                                           support_messages
+     ├───< incident_dispatches (CASCADE) ──> units, users (assignee, dispatcher)
+     ├───< incident_logs       (CASCADE) ──> dispatch (SET NULL), actor
+     ├───< media_files         (CASCADE) ──> dispatch (SET NULL), uploader
+     └───< incident_reviews    (CASCADE) ──> dispatch (SET NULL), reviewer (UNIQUE)
+================================================================================

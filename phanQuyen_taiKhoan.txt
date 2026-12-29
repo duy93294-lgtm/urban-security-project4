@@ -1,0 +1,100 @@
+================================================================================
+URBAN SECURITY — PHÂN QUYỀN THEO CẤP BẬC & TÀI KHOẢN MẪU
+Cập nhật: 29/12/2026
+================================================================================
+
+1. DANH SÁCH TÀI KHOẢN MẪU & MẬT KHẨU (ĐĂNG NHẬP BẰNG EMAIL HOẶC SĐT)
+--------------------------------------------------------------------------------
+Mật khẩu chung cho toàn bộ tài khoản mẫu: 123456
+
+STT | Vai trò (role_code)   | Họ và tên              | Email                    | Số điện thoại
+----|-----------------------|------------------------|--------------------------|--------------
+ 1  | admin (Quản trị viên) | Nguyễn Văn Điều Hành   | admin@security.vn        | 0901000001
+ 2  | firefighter (PCCC)    | Phạm Quốc Hùng         | hung.pccc@security.vn    | 0904000004
+ 3  | firefighter (PCCC)    | Ngô Thanh Phong        | phong.pccc@security.vn   | 0907000007
+ 4  | medical (Y tế 115)    | BS. Võ Hoàng Lan       | lan.115@security.vn      | 0905000005
+ 5  | traffic_police (CSGT) | Đại úy Đặng Văn Tuấn   | tuan.csgt@security.vn    | 0906000006
+ 6  | user (Người dân)      | Trần Minh Khôi         | khoi.tran@gmail.com      | 0902000002
+ 7  | user (Người dân)      | Lê Thị Thu Hà          | ha.le@gmail.com          | 0903000003
+
+* Ghi chú đăng ký mới: Tài khoản đăng ký tại màn hình "Đăng ký" (POST /api/auth/register)
+  mặc định có vai trò là `user` (Người dân), mật khẩu tối thiểu 6 ký tự (mã hóa BCrypt).
+* Kết nối MySQL local: localhost:3306 | Database: urban_security | User: root | Pass: 12345678
+
+================================================================================
+2. PHÂN QUYỀN CHI TIẾT TỪNG CẤP BẬC (BACKEND RBAC + CHỐNG IDOR + FRONTEND)
+================================================================================
+
+[CẤP 0] KHÁCH CHƯA ĐĂNG NHẬP (PUBLIC)
+--------------------------------------------------------------------------------
+- Được phép:
+  + Đăng nhập (POST /api/auth/login) và Đăng ký tài khoản người dân (POST /api/auth/register).
+  + Xem thanh Thông báo lớn đang chạy đầu trang (GET /api/announcements/active).
+  + Nhận luồng sự kiện Realtime SSE (GET /api/events/stream).
+  + Xem danh mục công khai: loại sự cố (GET /api/incident-types), đơn vị (GET /api/units),
+    Swagger UI (/swagger-ui.html) và tệp ảnh/video tĩnh (/uploads/**).
+- Bị chặn: Mọi API nghiệp vụ khác dưới /api/** trả về HTTP 401 (Unauthorized).
+
+[CẤP 1] NGƯỜI DÂN (role_code: user)
+--------------------------------------------------------------------------------
+- Giao diện hiển thị:
+  + 3 tab Sidebar: "Bản đồ & Sự cố", "Điều phối & Lực lượng", "Góp ý & Phản hồi".
+  + Nút "SOS" khẩn cấp 1 chạm, nút "Báo cáo sự cố", Chuông thông báo cá nhân.
+  + Bong bóng "Hỗ trợ" nổi góc phải dưới (Chat hỗ trợ trực tuyến 1-1 với Admin).
+  + Ẩn các tab quản trị ("Chat hỗ trợ" hộp thư tổng, "Đơn vị & Nhân sự", "Danh mục hệ thống"),
+    ẩn bộ chọn Trạng thái trực/GPS và ẩn nút "Thông báo lớn".
+- Quyền thực hiện:
+  + Xem bản đồ 3 lớp, danh sách sự cố, chi tiết, media, nhật ký và xuất CSV / DOCX / PDF.
+  + Tạo báo cáo sự cố mới (reporterId tự lấy từ JWT) & sửa sự cố do chính mình báo cáo.
+  + Upload ảnh/video hiện trường và xóa tệp media do chính mình tải lên.
+  + Xem, đánh dấu đã đọc và xóa thông báo của chính mình.
+  + Gửi/sửa/xóa đánh giá (1–5 sao) cho sự cố đã ở trạng thái RESOLVED (chống trùng).
+  + Gửi, xem và xóa góp ý của chính mình trong "Góp ý & Phản hồi".
+  + Mở phiên chat và nhắn tin trực tiếp với Trung tâm điều hành qua bong bóng "Hỗ trợ".
+- Bị chặn (HTTP 403 Forbidden):
+  + Duyệt (verify), từ chối (reject), đóng (resolve) hoặc xóa sự cố.
+  + Phát lệnh điều phối hoặc cập nhật trạng thái lệnh điều phối.
+  + Xem/sửa/xóa thông báo, góp ý, đánh giá, media hoặc phiên chat của người khác (chống IDOR).
+  + Trả lời góp ý, đóng/mở phiên chat, phát thông báo lớn, quản trị đơn vị/nhân sự/danh mục.
+
+[CẤP 2] LỰC LƯỢNG HIỆN TRƯỜNG (firefighter — PCCC | medical — Y tế 115 | traffic_police — CSGT)
+--------------------------------------------------------------------------------
+- Giao diện hiển thị:
+  + Toàn bộ giao diện của Người dân CỘNG THÊM:
+    * Bộ chọn nhanh Trạng thái trực ("Sẵn sàng / Đang làm nhiệm vụ / Ngoại tuyến") và nút
+      cập nhật GPS hiện tại lên bản đồ ngay trên thanh Topbar.
+    * Tab "Điều phối & Lực lượng" tự bật lọc "Chỉ nhiệm vụ của tôi" kèm nút chuyển trạng thái
+      từng bước và nút tải ảnh hiện trường.
+- Quyền thực hiện:
+  + Toàn bộ quyền của Người dân CỘNG THÊM:
+    * Tự cập nhật trạng thái trực & tọa độ GPS cá nhân (PATCH /api/users/me/duty).
+    * Cập nhật tiến độ lệnh điều phối được giao cho chính mình theo state machine
+      (PATCH /api/dispatches/{id}/status: ASSIGNED -> ACCEPTED -> EN_ROUTE -> ON_SCENE -> COMPLETED / CANCELLED).
+    * Tải ảnh hiện trường gắn với lệnh điều phối (ON_SCENE / AFTER_RESOLVED).
+- Bị chặn (HTTP 403 Forbidden):
+  + Cập nhật lệnh điều phối giao cho nhân sự khác (chống IDOR).
+  + Toàn bộ quyền quản trị của Admin (duyệt/đóng/xóa sự cố, điều phối batch, quản trị
+    đơn vị/nhân sự/danh mục, trả lời góp ý, đóng phiên chat, phát thông báo lớn).
+
+[CẤP 3] QUẢN TRỊ VIÊN / TRUNG TÂM CHỈ HUY (role_code: admin)
+--------------------------------------------------------------------------------
+- Giao diện hiển thị:
+  + Đủ 6 tab Sidebar: "Bản đồ & Sự cố", "Điều phối & Lực lượng", "Góp ý & Phản hồi",
+    "Chat hỗ trợ" (hộp thư 2 cột), "Đơn vị & Nhân sự", "Danh mục hệ thống".
+  + Nút "Thông báo lớn" trên Topbar & nút "Sửa thông báo" ngay trên thanh chạy đầu trang.
+  + Bộ chọn Trạng thái trực/GPS, nút SOS, Báo cáo sự cố, Chuông thông báo.
+  + Không hiện bong bóng "Hỗ trợ" góc phải dưới (dùng tab "Chat hỗ trợ" tổng).
+- Quyền thực hiện (Toàn quyền hệ thống):
+  + Sự cố: Tạo hộ (USER_REPORT / HOTLINE_CALL / ADMIN_MANUAL), sửa, Xác minh (verify),
+    Từ chối (reject), Đóng sự cố (resolve), Xóa sự cố (dọn sạch bản ghi con & file vật lý).
+  + Điều phối: Phát lệnh điều phối đa lực lượng theo batch (POST /api/dispatches),
+    sửa/xóa và cập nhật trạng thái mọi lệnh điều phối.
+  + Quản trị danh mục & nhân sự: CRUD đầy đủ Đơn vị (/api/units), Người dùng & Nhân sự
+    (/api/users), Loại sự cố (/api/incident-types), Vai trò (/api/roles).
+  + Góp ý & Phản hồi: Xem toàn bộ hộp thư góp ý, lọc, trả lời & cập nhật trạng thái
+    (PATCH /api/feedbacks/{id}/reply), xóa góp ý.
+  + Chat hỗ trợ: Xem toàn bộ hội thoại của mọi người dùng, trả lời realtime và Đóng/Mở lại
+    phiên chat (PATCH /api/support-chat/conversations/{id}/status).
+  + Thông báo lớn chạy đầu trang: Tạo mới/phát ngay, chọn mức độ màu (INFO/WARNING/CRITICAL),
+    bật/tắt và xóa lịch sử (/api/announcements/**).
+================================================================================

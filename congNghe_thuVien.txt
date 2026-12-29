@@ -1,0 +1,287 @@
+================================================================================
+  URBAN SECURITY & MULTI-AGENCY EMERGENCY DISPATCH
+  CHI TIẾT NGÔN NGỮ, CÔNG NGHỆ, THƯ VIỆN & TÁC DỤNG TỪNG THÀNH PHẦN
+================================================================================
+
+Mục lục:
+  1. Kiến trúc tổng thể hệ thống
+  2. Các ngôn ngữ sử dụng & tác dụng từng ngôn ngữ
+  3. Công nghệ & thư viện Backend (Java / Spring Boot) — tác dụng chi tiết
+  4. Công nghệ & thư viện Frontend (React / Vite / Tailwind) — tác dụng chi tiết
+  5. Cơ sở dữ liệu & Môi trường chạy (MySQL / H2 / Maven / Node)
+  6. Cách gọi & tích hợp Bản đồ (Leaflet + Esri ArcGIS + GPS + Cảnh báo)
+  7. Giao tiếp Frontend <-> Backend (REST API, JWT, Upload, Realtime SSE)
+  8. Cách xuất file báo cáo (DOCX, PDF, CSV) & Thiết kế UI/UX
+
+================================================================================
+1. KIẾN TRÚC TỔNG THỂ HỆ THỐNG
+================================================================================
+- Mô hình: Client - Server tách biệt (SPA Frontend + RESTful API Backend).
+- Backend : Spring Boot 3.3.5 (Java 17), chạy tại http://localhost:8080
+- Frontend: React 19 + Vite 6 + Tailwind CSS 4, chạy tại http://localhost:5173
+- Database: MySQL 8.0 (tên DB: urban_security, cổng 3306, gồm 14 bảng SQL).
+- Giao tiếp chính:
+  + REST API (JSON) có bảo mật JWT Bearer Token.
+  + Multipart/Form-Data cho upload ảnh/video hiện trường (tối đa 50MB/file).
+  + Server-Sent Events (SSE) đẩy cập nhật realtime từ Server -> trình duyệt
+    không cần tải lại trang.
+
+================================================================================
+2. CÁC NGÔN NGỮ SỬ DỤNG & TÁC DỤNG TỪNG NGÔN NGỮ
+================================================================================
+1. Java (phiên bản Java 17 LTS — Eclipse Temurin JDK 17)
+   - Vị trí dùng: Toàn bộ thư mục `backend/`.
+   - Tác dụng: Ngôn ngữ chính viết tầng xử lý nghiệp vụ (Business Logic),
+     REST API, xác thực/phân quyền bảo mật, kết nối cơ sở dữ liệu, xử lý upload
+     file và đẩy sự kiện realtime SSE.
+   - Lý do chọn: Ổn định, bảo mật cao, kiểm tra kiểu dữ liệu chặt chẽ, tương
+     thích hoàn hảo với hệ sinh thái Spring Boot 3.
+
+2. JavaScript (ES6+ / JSX — ES Modules)
+   - Vị trí dùng: Toàn bộ thư mục `frontend/src/`.
+   - Tác dụng: Ngôn ngữ chính xây dựng giao diện web tương tác (SPA), xử lý
+     trạng thái (state), gọi API lấy/gửi dữ liệu, điều khiển bản đồ Leaflet,
+     lắng nghe sự kiện realtime SSE, lấy GPS thiết bị, phát âm thanh cảnh báo
+     và xuất file Word/PDF/CSV ngay trên trình duyệt.
+
+3. SQL (MySQL 8 Dialect)
+   - Vị trí dùng: `backend/src/main/resources/schema.sql`, `data.sql` và các
+     truy vấn trong Repository.
+   - Tác dụng: Định nghĩa cấu trúc 14 bảng dữ liệu, khóa chính (PK), khóa ngoại
+     (FK), chỉ mục (INDEX), kiểu ENUM, ràng buộc toàn vẹn và nạp dữ liệu mẫu
+     ban đầu cho hệ thống.
+
+4. HTML5
+   - Vị trí dùng: `frontend/index.html`, JSX trong React và template báo cáo PDF.
+   - Tác dụng: Xây dựng khung cấu trúc trang web, nhúng font chữ Google Fonts,
+     cung cấp các thẻ ngữ nghĩa hỗ trợ khả năng truy cập (Accessibility:
+     `aria-label`, `role`, `main`, `header`, `nav`).
+
+5. CSS3 (kết hợp Tailwind CSS 4 & CSS Variables)
+   - Vị trí dùng: `frontend/src/index.css` và `design-system/urban-security/tokens.css`.
+   - Tác dụng: Tạo giao diện Dark Mode OLED + hiệu ứng kính mờ (Glassmorphism),
+     bố cục responsive từ điện thoại (375px) đến màn hình lớn (1440px+), hiệu
+     ứng nhấp nháy sự cố khẩn cấp (`critical-marker-pulse`), thanh chữ chạy
+     thông báo từ phải sang trái (marquee) và hỗ trợ giảm chuyển động
+     (`prefers-reduced-motion`).
+
+6. XML & JSON & Properties (Ngôn ngữ cấu hình / trao đổi dữ liệu)
+   - XML (`backend/pom.xml`): Khai báo thư viện Maven và cấu hình build Java.
+   - JSON (`package.json`, REST API payload): Khai báo thư viện Frontend và là
+     định dạng dữ liệu chuẩn trao đổi giữa Frontend và Backend.
+   - Properties (`application.properties`): Cấu hình cổng server, kết nối MySQL,
+     giới hạn upload, khóa bí mật JWT và Swagger.
+
+================================================================================
+3. CÔNG NGHỆ & THƯ VIỆN BACKEND (backend/pom.xml) — TÁC DỤNG CHI TIẾT
+================================================================================
+A. Framework nền tảng:
+- Spring Boot 3.3.5 (`spring-boot-starter-parent`)
+  + Tác dụng: Khung phát triển ứng dụng Java hiện đại, tích hợp sẵn máy chủ
+    web nhúng (Tomcat), tự động cấu hình (Auto-configuration), giúp xây dựng
+    REST API nhanh, gọn và dễ bảo trì.
+
+B. Danh sách các thư viện (Dependencies) đã cài và tác dụng cụ thể:
+1. `spring-boot-starter-web`
+   - Tác dụng: Tạo các REST Controller (`@RestController`) nhận request HTTP
+     (GET/POST/PUT/PATCH/DELETE), tự động chuyển đổi giữa Java Object và JSON
+     (qua Jackson), xử lý upload file `MultipartFile`, và cung cấp `SseEmitter`
+     để đẩy dữ liệu realtime (SSE).
+
+2. `spring-boot-starter-data-jpa` (Hibernate ORM + Spring Data JPA)
+   - Tác dụng: Ánh xạ trực tiếp 14 bảng SQL thành 14 lớp Java Entity (`@Entity`),
+     tự sinh câu lệnh SQL cơ bản (CRUD, tìm kiếm, lọc, xóa) qua `JpaRepository`
+     mà không phải viết tay JDBC dài dòng.
+   - Lưu ý cấu hình: `ddl-auto=none` để file `schema.sql` kiểm soát hoàn toàn
+     cấu trúc bảng, tránh Hibernate tự ý sửa cột.
+
+3. `spring-boot-starter-validation` (Jakarta Bean Validation)
+   - Tác dụng: Tự động kiểm tra tính hợp lệ của dữ liệu đầu vào tại DTO
+     (`@NotBlank`, `@NotNull`, `@Size`, `@Min`, `@Max`, `@Email`...) trước khi
+     lưu vào database; trả lỗi 400 rõ ràng nếu client gửi thiếu hoặc sai định dạng.
+
+4. `spring-boot-starter-security` (Spring Security 6)
+   - Tác dụng: Lớp lá chắn bảo mật cho toàn bộ Backend:
+     * Cấu hình xác thực Stateless (không dùng session cookie).
+     * Mã hóa một chiều mật khẩu người dùng bằng thuật toán **BCrypt**
+       (`BCryptPasswordEncoder`) — không lưu mật khẩu dạng chữ thường trong DB.
+     * Phân quyền API theo vai trò (ADMIN, DISPATCHER, RESPONDER, CITIZEN).
+     * Chống lỗ hổng **IDOR** (xem/sửa/xóa trái phép dữ liệu của người khác)
+       thông qua `@AuthenticationPrincipal UserPrincipal`.
+     * Cấu hình CORS cho phép Frontend (localhost:5173) gọi sang Backend (8080).
+
+5. `io.jsonwebtoken` (`jjwt-api`, `jjwt-impl`, `jjwt-jackson` — v0.12.6)
+   - Tác dụng: Tạo và xác thực **JWT (JSON Web Token)** ký bằng thuật toán
+     HMAC-SHA khi người dùng đăng nhập thành công.
+   - Mỗi request tiếp theo từ Frontend gửi kèm `Authorization: Bearer <token>`,
+     `JwtAuthFilter` dùng thư viện này để giải mã, kiểm tra chữ ký + hạn dùng
+     (mặc định 24 giờ) rồi định danh người dùng.
+
+6. `com.mysql:mysql-connector-j` (MySQL JDBC Driver)
+   - Tác dụng: Cầu nối truyền thông giữa ứng dụng Java/Spring Boot với hệ quản
+     trị cơ sở dữ liệu MySQL Server 8.0 qua giao thức JDBC (cổng 3306).
+
+7. `org.projectlombok:lombok`
+   - Tác dụng: Tự động sinh code lặp lại lúc biên dịch (getter, setter,
+     constructor, builder...) bằng annotation (`@Data`, `@Builder`,
+     `@RequiredArgsConstructor`), giúp code Java ngắn gọn và dễ đọc hơn nhiều.
+
+8. `org.springdoc:springdoc-openapi-starter-webmvc-ui` (v2.6.0 — Swagger UI)
+   - Tác dụng: Tự động quét toàn bộ Controller/DTO để sinh trang tài liệu API
+     chuẩn OpenAPI 3 và giao diện test trực tiếp tại:
+     http://localhost:8080/swagger-ui/index.html (có sẵn nút Authorize nhập JWT).
+
+9. `spring-boot-starter-test` (JUnit 5 + MockMvc) & `com.h2database:h2`
+   - Tác dụng: Chạy bộ kiểm thử tự động tích hợp (`UrbanSecurityWorkflowTest`)
+     trên cơ sở dữ liệu H2 chạy trong bộ nhớ RAM (không làm bẩn dữ liệu MySQL
+     thật), kiểm tra toàn bộ luồng nghiệp vụ, bảo mật 401/403, IDOR, SSE, chat.
+
+================================================================================
+4. CÔNG NGHỆ & THƯ VIỆN FRONTEND (frontend/package.json) — TÁC DỤNG CHI TIẾT
+================================================================================
+A. Công nghệ nền & Build tool:
+1. `react` (v19.1.0) & `react-dom` (v19.1.0)
+   - Tác dụng: Thư viện UI xây dựng ứng dụng web đơn trang (SPA) theo mô hình
+     Component tái sử dụng (Bản đồ, Modal SOS, Chi tiết sự cố, Điều phối, Chat
+     hỗ trợ, Thông báo chạy chữ...). Tự động cập nhật lại đúng phần giao diện
+     khi dữ liệu thay đổi mà không cần reload trang.
+
+2. `vite` (v6.3.5) & `@vitejs/plugin-react` (v4.4.1)
+   - Tác dụng: Công cụ chạy máy chủ phát triển (Dev Server cổng 5173) với
+     Hot Module Replacement (sửa code thấy ngay trên trình duyệt) và đóng gói
+     (bundle) mã nguồn tối ưu khi build production (`npm run build`).
+
+3. `tailwindcss` (v4.1.4) & `@tailwindcss/vite` (v4.1.4)
+   - Tác dụng: Framework CSS dạng utility-class giúp thiết kế giao diện nhanh,
+     đồng bộ màu sắc/khoảng cách/font chữ và responsive mượt mà trên mọi kích
+     thước màn hình.
+
+B. Danh sách các thư viện chức năng đã cài và tác dụng cụ thể:
+1. `leaflet` (v1.9.4)
+   - Tác dụng: Thư viện bản đồ tương tác (Web GIS) mã nguồn mở, nhẹ và không
+     cần khóa API trả phí. Dùng để hiển thị bản đồ vệ tinh/đường phố, vẽ điểm
+     sự cố, vòng tròn vùng nguy hiểm, vị trí đơn vị/cán bộ và cho phép click
+     chọn tọa độ trên bản đồ.
+
+2. `lucide-react` (v0.511.0)
+   - Tác dụng: Cung cấp bộ biểu tượng (icon) chuẩn SVG sắc nét cho toàn bộ nút
+     bấm, menu, trạng thái sự cố, bản đồ và bảng điều khiển (nhẹ, rõ nét trên
+     mọi độ phân giải, hỗ trợ `aria-hidden`).
+
+3. `docx` (v9.21.0)
+   - Tác dụng: Tạo trực tiếp file Microsoft Word chuẩn `.docx` (OOXML) ngay
+     trên trình duyệt khi người dùng bấm "Xuất báo cáo Word" (chứa đầy đủ bảng
+     thông tin sự cố, nhật ký xử lý, đơn vị điều phối).
+
+4. `html2pdf.js` (v0.14.0)
+   - Tác dụng: Chuyển đổi mẫu báo cáo HTML khổ A4 thành file `.pdf` tải trực
+     tiếp về máy người dùng (thay thế hoàn toàn hộp thoại in `window.print()`).
+
+C. Các Web API chuẩn của trình duyệt (có sẵn, không cần cài thêm thư viện):
+1. `Fetch API`       : Gọi REST API Backend và gọi API tìm địa chỉ ArcGIS.
+2. `EventSource API` : Giữ kết nối SSE nhận sự kiện realtime từ Backend.
+3. `Geolocation API` : Lấy tọa độ GPS thực của thiết bị (nút GPS / gửi SOS /
+                       cập nhật vị trí trực ca của cán bộ).
+4. `Web Audio API`   : Tự tổng hợp âm thanh còi báo động 880Hz khi có sự cố
+                       mức CRITICAL (không cần tải file MP3 ngoài).
+5. `LocalStorage API`: Lưu giữ JWT Token (`urban_sec_token`) trên trình duyệt
+                       để không bị đăng xuất khi tải lại trang.
+
+D. Font chữ (Google Fonts):
+- `Fira Sans`: Font chữ chính hiển thị nội dung tiếng Việt rõ ràng, dễ đọc.
+- `Fira Code`: Font monospace chuyên hiển thị mã sự cố (INC-...), tọa độ GPS
+  và các con số thống kê thẳng hàng.
+
+================================================================================
+5. CƠ SỞ DỮ LIỆU & CÔNG CỤ MÔI TRƯỜNG
+================================================================================
+- MySQL Server 8.0 (service `MYSQL80`, port 3306, DB `urban_security`):
+  + Tác dụng: Hệ quản trị cơ sở dữ liệu quan hệ (RDBMS) lưu trữ bền vững toàn
+    bộ 14 bảng dữ liệu của hệ thống (người dùng, đơn vị, sự cố, điều phối,
+    media, đánh giá, góp ý, thông báo, chat hỗ trợ...).
+- Maven Wrapper (`mvnw` / `mvnw.cmd`):
+  + Tác dụng: Tự tải và chạy đúng phiên bản Maven chuẩn của dự án mà không cần
+    cài Maven thủ công lên máy.
+- Lưu trữ file nội bộ (`backend/uploads/`):
+  + Tác dụng: Lưu trực tiếp ảnh/video bằng chứng hiện trường lên ổ đĩa server,
+    còn đường dẫn & thông tin mô tả lưu trong bảng `media_files`.
+- Git & GitHub:
+  + Tác dụng: Quản lý phiên bản mã nguồn, theo dõi lịch sử thay đổi và đồng bộ
+    dự án lên kho lưu trữ trực tuyến.
+
+================================================================================
+6. CÁCH GỌI & TÍCH HỢP BẢN ĐỒ (frontend/src/components/SecurityMap.jsx)
+================================================================================
+Hệ thống KHÔNG dùng Google Maps (tránh yêu cầu thẻ thanh toán/API key) mà kết
+hợp **Leaflet 1.9.4** với dịch vụ bản đồ công khai của **Esri ArcGIS**:
+
+6.1. Khởi tạo bản đồ & phân lớp dữ liệu (Leaflet)
+- Khởi tạo khung bản đồ: `L.map(container).setView([10.7725, 106.698], 13)`
+  (mặc định trung tâm TP.HCM, zoom tối đa 19).
+- Chia thành 4 lớp `L.layerGroup()` độc lập để bật/tắt ngay trên thanh công cụ:
+  + `incidents` : Điểm sự cố + vòng tròn vùng nguy hiểm.
+  + `units`     : Trụ sở đơn vị (Công an, PCCC, Cấp cứu).
+  + `responders`: Vị trí GPS trực tuyến của cán bộ hiện trường.
+  + `search`    : Điểm ghim kết quả tìm địa chỉ hoặc GPS cá nhân.
+
+6.2. Cách gọi ảnh nền bản đồ (Tile Layer — Esri ArcGIS Online)
+- Dùng `L.tileLayer(url, { maxZoom: 19 })`, hỗ trợ chuyển đổi 2 chế độ:
+  + Bản đồ Vệ tinh (Satellite — mặc định):
+    https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}
+  + Bản đồ Đường phố (Street):
+    https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}
+- Trình duyệt tự tải các mảnh ảnh (tile) theo tọa độ `{z}/{y}/{x}` mà không
+  cần API key.
+
+6.3. Cách tìm kiếm địa chỉ (Geocoding — ArcGIS World GeocodeServer)
+- Khi người dùng gõ địa chỉ (VD: "125 Lê Lợi, Quận 1, TP.HCM"), Frontend gọi
+  HTTP GET bằng `fetch()`:
+  Endpoint:
+    https://geocode.arcgis.com/arcgis/rest/services/World/GeocodeServer/findAddressCandidates
+  Tham số truyền lên:
+    + `SingleLine`: địa chỉ cần tìm
+    + `countryCode=VNM`: ưu tiên tìm trong phạm vi Việt Nam
+    + `outFields=Match_addr,LongLabel,Type`
+    + `maxLocations=5`
+    + `f=json`
+- API trả về danh sách tọa độ (`location.y` = vĩ độ, `location.x` = kinh độ)
+  để bản đồ tự bay tới (`map.setView`) và thả ghim `L.circleMarker`.
+
+6.4. Vẽ Marker, Vùng nguy hiểm & Chọn tọa độ trực tiếp
+- Custom Marker (`L.divIcon`): vẽ bằng HTML + SVG đổi màu theo mức độ sự cố
+  (CRITICAL đỏ có hiệu ứng nhấp nháy, HIGH cam, MEDIUM vàng, LOW xanh).
+- Vùng ảnh hưởng (`L.circle`): vẽ vòng bán kính quanh các sự cố đang mở
+  (CRITICAL: 350m, HIGH: 220m, MEDIUM: 140m, LOW: 80m).
+- Chọn tọa độ trên bản đồ (Pick Mode): lắng nghe `map.on('click', e => ...)`
+  lấy `e.latlng.lat` và `e.latlng.lng` điền thẳng vào form tạo sự cố.
+- Định vị GPS: gọi `navigator.geolocation.getCurrentPosition()` để lấy tọa độ
+  thực của người dùng cho nút GPS, nút SOS 1 chạm hoặc báo vị trí trực ca.
+
+================================================================================
+7. GIAO TIẾP FRONTEND <-> BACKEND
+================================================================================
+- REST API (`frontend/src/api.js`):
+  + Mọi request đều đi qua hàm `request()`, tự gắn `Authorization: Bearer <token>`
+    từ `localStorage` và tự giải mã JSON theo chuẩn `ApiResponse<T>`.
+  + Nếu token hết hạn/không hợp lệ (HTTP 401), tự xóa token và quay về màn hình
+    đăng nhập.
+- Realtime SSE (`GET /api/events/stream`):
+  + Backend giữ danh sách `SseEmitter` trong `RealtimeEventService`.
+  + Khi có thay đổi (tạo/sửa sự cố, điều phối, thông báo chạy chữ, góp ý, tin
+    nhắn chat hỗ trợ), Backend bắn sự kiện ngay xuống tất cả trình duyệt đang
+    mở `EventSource`, giúp cập nhật giao diện theo thời gian thực.
+
+================================================================================
+8. XUẤT FILE BÁO CÁO & THIẾT KẾ UI/UX
+================================================================================
+- Xuất báo cáo (`frontend/src/exportReport.js`):
+  + Dùng **dynamic import** (`import('docx')`, `import('html2pdf.js')`) nên chỉ
+    tải thư viện khi người dùng bấm xuất — giữ tốc độ mở web ban đầu nhanh.
+  + Xuất CSV có thêm mã UTF-8 BOM (`\uFEFF`) để mở bằng Excel không lỗi dấu
+    tiếng Việt.
+- Design System & Figma:
+  + Hệ thống token màu sắc/font chữ tại `design-system/urban-security/MASTER.md`
+    và `tokens.css` (Dark Mode OLED + Glassmorphism, độ tương phản >= 4.5:1).
+  + Đã thiết kế hệ thống component & 3 màn hình chính trên Figma ("Urban
+    Security — UI & Design System").
+================================================================================

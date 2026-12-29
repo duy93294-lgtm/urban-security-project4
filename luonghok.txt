@@ -1,0 +1,333 @@
+================================================================================
+  URBAN SECURITY — TÀI LIỆU HỌC TẬP CÁC LUỒNG HOẠT ĐỘNG (STUDY FLOWS)
+  File: luonghok.txt
+================================================================================
+
+Mục lục các luồng chính cần nắm:
+  1. Luồng kết nối Backend <-> Frontend (REST, JWT, CORS, Upload, SSE)
+  2. Luồng Đăng nhập, Đăng ký, Phân quyền & Chống IDOR
+  3. Luồng Xuất file Báo cáo (.docx / .pdf / .csv)
+  4. Luồng Thông báo (4A: Thông báo cá nhân | 4B: Thông báo chạy chữ toàn hệ thống)
+  5. Luồng Gọi Bản đồ (Call Map: Leaflet + Esri Tiles + ArcGIS Geocode + GPS)
+  6. Luồng Nghiệp vụ Lõi: Tạo sự cố / SOS -> Xác minh -> Điều phối -> Xử lý -> Đóng
+  7. Luồng Chat Hỗ trợ Trực tuyến (Widget <-> Hộp thư Admin + SSE)
+  8. Luồng Góp ý & Trực ca GPS
+  9. Cheat-sheet: Mở file nào khi cần ôn lại từng luồng?
+
+================================================================================
+1. LUỒNG KẾT NỐI BACKEND <-> FRONTEND CÓ NHỮNG GÌ?
+================================================================================
+Frontend (http://localhost:5173) và Backend (http://localhost:8080) chạy ở 2
+cổng khác nhau và kết nối với nhau qua 3 kênh chính:
+
+[KÊNH 1] REST API chuẩn JSON (dùng cho hầu hết thao tác CRUD)
+  1. Người dùng thao tác trên UI React -> gọi hàm trong `frontend/src/api.js`
+     (ví dụ: `api.getIncidents()`, `api.createIncident(body)`).
+  2. Hàm `request(path, options)` trong `api.js` tự động:
+     - Ghép URL: `${API_BASE}${path}` (mặc định `http://localhost:8080/api/...`).
+     - Lấy JWT từ `localStorage.getItem('urban_sec_token')` gắn vào header:
+       `Authorization: Bearer <token>`.
+     - Gắn `Content-Type: application/json`.
+  3. Trình duyệt gửi HTTP Request sang Spring Boot -> đi qua lớp CORS trong
+     `SecurityConfig.java` (cho phép origin `http://localhost:5173`).
+  4. Đi qua `JwtAuthFilter.java` -> giải mã JWT -> tạo `UserPrincipal` gắn vào
+     `SecurityContextHolder`.
+  5. Vào `@RestController` -> kiểm tra quyền + `@Valid` DTO -> gọi `@Service`
+     -> gọi `JpaRepository` -> Hibernate chạy SQL xuống MySQL 8.
+  6. Backend gói kết quả trong khung chuẩn `ApiResponse<T>`:
+     `{ "success": true, "message": "...", "data": ... }`
+  7. `api.js` nhận JSON, nếu HTTP 401 (hết hạn token) -> tự xóa token bắt đăng
+     nhập lại; nếu OK -> bóc `payload.data` trả về cho Component cập nhật State.
+
+[KÊNH 2] Upload File nhị phân (Multipart/Form-Data)
+  - Dùng khi upload ảnh/video hiện trường (`api.uploadMedia` -> `POST /api/media/upload`).
+  - `api.js` đóng gói bằng `new FormData()` và KHÔNG tự set `Content-Type`
+    (để trình duyệt tự sinh `multipart/form-data; boundary=...`).
+  - Backend nhận `MultipartFile` (giới hạn 50MB trong `application.properties`),
+    lưu file vật lý vào thư mục `backend/uploads/` và lưu đường dẫn vào bảng
+    `media_files`. Ảnh hiển thị lại qua URL `http://localhost:8080/uploads/...`.
+
+[KÊNH 3] Realtime một chiều bằng SSE (Server-Sent Events)
+  - Ngay khi mở App (`App.jsx`), Frontend mở 1 kết nối HTTP giữ mở liên tục:
+    `new EventSource('http://localhost:8080/api/events/stream')`
+  - Backend (`RealtimeEventController` + `RealtimeEventService`) lưu kết nối
+    này dưới dạng `SseEmitter` trong bộ nhớ RAM.
+  - Bất cứ khi nào có dữ liệu thay đổi (sự cố, điều phối, thông báo chạy chữ,
+    góp ý, tin nhắn chat), Service gọi `realtimeEventService.broadcast(...)`:
+    + `INCIDENT_CHANGED`
+    + `DISPATCH_CHANGED`
+    + `ANNOUNCEMENT_CHANGED`
+    + `FEEDBACK_CHANGED`
+    + `SUPPORT_CHAT_CHANGED`
+  - Tất cả trình duyệt đang mở nhận được event -> tự gọi lại API load dữ liệu
+    mới (có debounce tránh gọi dồn dập) -> UI tự cập nhật KHÔNG CẦN F5!
+
+================================================================================
+2. LUỒNG ĐĂNG NHẬP, ĐĂNG KÝ, PHÂN QUYỀN & CHỐNG IDOR
+================================================================================
+A. Đăng ký (`POST /api/auth/register`):
+  - Form `AuthPage.jsx` gửi `fullName, email, phone, password`.
+  - `AuthService.register()` kiểm tra email chưa tồn tại -> băm mật khẩu bằng
+    `BCryptPasswordEncoder` -> lưu vào bảng `users` với quyền mặc định
+    `CITIZEN` (role_id = 4) -> sinh JWT trả về -> tự động đăng nhập luôn.
+
+B. Đăng nhập (`POST /api/auth/login`):
+  - `AuthPage.jsx` gửi `email` + `password` (mật khẩu demo đều là `123456`).
+  - `AuthService.login()` tìm user theo email -> kiểm tra tài khoản `isActive`
+    -> đối chiếu mật khẩu bằng `passwordEncoder.matches(raw, hashInDb)`.
+  - Đúng -> `JwtService.generateToken(user)` ký JWT (chứa `userId`, `email`,
+    `roleCode`, hạn 24h) -> trả về `{ token, user }`.
+  - Frontend lưu `token` vào `localStorage` (`authStorage.set(token)`).
+
+C. Kiểm tra phiên khi F5 trang:
+  - Khi load `App.jsx`, nếu có token trong `localStorage` -> gọi `GET /api/auth/me`
+    để lấy lại thông tin user hiện tại; nếu lỗi 401 -> xóa token, hiện trang Login.
+
+D. Phân quyền (RBAC) & Chống IDOR:
+  - Phân quyền tầng URL trong `SecurityConfig.java`:
+    + Public: `/api/auth/**`, `/api/announcements/active`, `/api/events/stream`,
+      `/uploads/**`, `/swagger-ui/**`.
+    + Admin-only: quản lý đơn vị/người dùng, trả lời góp ý, tạo/sửa thông báo
+      chạy chữ, đóng/mở phiên chat hỗ trợ...
+  - Chống IDOR (Insecure Direct Object Reference):
+    + Controller KHÔNG tin `userId` client tự truyền lên; thay vào đó lấy
+      người đang đăng nhập từ `@AuthenticationPrincipal UserPrincipal principal`.
+    + Ví dụ: Citizen A cố gọi `GET /api/notifications?userId=<B>` hoặc cố xem
+      chat của người B -> Backend so sánh `principal.id()` khác chủ sở hữu và
+      không phải ADMIN -> ném `ForbiddenException` (HTTP 403).
+
+================================================================================
+3. LUỒNG XUẤT FILE BÁO CÁO (.DOCX / .PDF / .CSV) CHẠY NHƯ THẾ NÀO?
+================================================================================
+Điểm quan trọng: Toàn bộ quá trình tạo file diễn ra **100% ở phía Frontend**
+trong file `frontend/src/exportReport.js` (không tốn tài nguyên Backend và
+không dùng `window.print()`).
+
+A. Luồng Xuất Word thật (`.docx` — chuẩn OOXML):
+  1. Người dùng bấm nút "Xuất Word (.docx)" ở:
+     - Chi tiết 1 sự cố (`IncidentDetailPanel.jsx`) -> gọi `exportIncidentDoc(incident, dispatches, logs)`.
+     - Hoặc danh sách sự cố (`App.jsx`) -> gọi `exportIncidentsListDoc(incidents)`.
+  2. Hàm dùng **Dynamic Import**: `const docx = await import('docx')`.
+     (Tác dụng: thư viện `docx` khá nặng, chỉ tải về khi người dùng bấm xuất,
+      giúp trang web mở ban đầu cực nhanh).
+  3. Dùng các class của thư viện `docx` (`Document`, `Paragraph`, `TextRun`,
+     `HeadingLevel`, `Table`, `TableRow`, `TableCell`, `ShadingType`) để dựng
+     cấu trúc tài liệu:
+     - Tiêu đề "BIÊN BẢN HỒ SƠ SỰ CỐ — INC-..." + thời điểm xuất.
+     - Bảng thông tin chung (mã, tiêu đề, loại, mức độ, trạng thái, địa chỉ, tọa độ...).
+     - Mô tả hiện trường.
+     - Bảng lực lượng điều phối & Bảng nhật ký xử lý.
+  4. Gọi `const blob = await Packer.toBlob(doc)` để đóng gói thành file nhị phân
+     `.docx` thật (ZIP chứa XML chuẩn Microsoft Word — KHÔNG phải file HTML giả
+     đuôi `.doc` nên không bao giờ bị trình duyệt tải nhầm thành `.txt`).
+  5. Gọi `triggerDownload(blob, 'bien-ban-INC-....docx')`:
+     - Tạo đường dẫn tạm trong RAM bằng `URL.createObjectURL(blob)`.
+     - Tạo thẻ `<a download="...">`, tự động kích hoạt `.click()`, xóa thẻ `<a>`
+       và thu hồi bộ nhớ sau 1 giây bằng `URL.revokeObjectURL(url)`.
+
+B. Luồng Xuất PDF (`.pdf`):
+  1. Người dùng bấm "Xuất PDF (.pdf)" -> gọi `exportIncidentPdf(...)` hoặc
+     `exportIncidentsListPdf(...)` trong `exportReport.js`.
+  2. Dynamic import: `const html2pdf = (await import('html2pdf.js')).default`.
+  3. Dựng chuỗi HTML bố cục chuẩn khổ giấy A4 (đã thoát ký tự đặc biệt qua hàm
+     `esc()` chống XSS).
+  4. `html2pdf().set({ margin, filename, html2canvas, jsPDF }).from(html).save()`
+     render HTML thành ảnh canvas -> nhúng vào trang PDF -> tải trực tiếp xuống máy.
+
+C. Luồng Xuất bảng CSV (`.csv`):
+  1. Nối mảng sự cố thành chuỗi phân tách bằng dấu phẩy `,`.
+  2. Ghép ký tự UTF-8 BOM (`'\uFEFF'`) ở đầu file rồi tạo `new Blob(...)` và
+     gọi `triggerDownload()`.
+     (Mẹo cần nhớ: có `\uFEFF` thì mở bằng Microsoft Excel mới không bị lỗi font
+      tiếng Việt).
+
+================================================================================
+4. LUỒNG THÔNG BÁO RA LÀM SAO? (CÓ 2 HỆ THỐNG THÔNG BÁO RIÊNG)
+================================================================================
+
+--------------------------------------------------------------------------------
+4A. THÔNG BÁO CÁ NHÂN (Bảng `notifications` + `NotificationDrawer.jsx`)
+--------------------------------------------------------------------------------
+Tác dụng: Báo riêng cho từng tài khoản khi có việc liên quan tới họ (có sự cố
+mới, được phân công điều phối, sự cố thay đổi trạng thái...).
+
+Luồng chạy:
+  1. TẠO TỰ ĐỘNG Ở BACKEND:
+     - Khi có sự kiện nghiệp vụ (VD: Dispatcher điều phối 1 nhiệm vụ mới trong
+       `IncidentDispatchService.dispatchBatch`), Backend tự gọi
+       `NotificationService.create(...)` lưu bản ghi vào bảng `notifications`
+       với `user_id` người nhận, `incident_id`, `title`, `message`, `is_read = false`.
+  2. HIỂN THỊ CHUÔNG THÔNG BÁO Ở FRONTEND:
+     - `App.jsx` gọi `GET /api/notifications?userId=<currentUser.id>` khi tải
+       trang và mỗi khi SSE bắn `INCIDENT_CHANGED` / `DISPATCH_CHANGED`.
+     - Đếm số bản ghi có `isRead === false` để hiện chấm đỏ số lượng trên nút
+       Chuông ở thanh Topbar.
+  3. XEM, ĐÁNH DẤU ĐÃ ĐỌC & XÓA (`NotificationDrawer.jsx`):
+     - Bấm Chuông -> mở ngăn kéo bên phải (nền đặc `#111827`).
+     - Bấm 1 thông báo -> gọi `PATCH /api/notifications/{id}/read` (cập nhật
+       `is_read = true`) và nếu có `incidentId` thì mở luôn chi tiết sự cố đó.
+     - Bấm "Đọc tất cả" -> gọi `PATCH /api/notifications/read-all`.
+     - Bấm Xóa -> gọi `DELETE /api/notifications/{id}` (Backend kiểm tra đúng
+       chủ sở hữu mới cho xóa — chống IDOR).
+
+--------------------------------------------------------------------------------
+4B. THÔNG BÁO LỚN CHẠY CHỮ TOÀN HỆ THỐNG (Bảng `system_announcements` + `AnnouncementBanner.jsx`)
+--------------------------------------------------------------------------------
+Tác dụng: Admin phát 1 dòng thông báo khẩn cấp / cảnh báo / thông tin quan trọng
+chạy ngang trên đầu TẤT CẢ các trang của TẤT CẢ tài khoản (kể cả trang đăng nhập).
+
+Luồng chạy:
+  1. ADMIN PHÁT THÔNG BÁO:
+     - Admin bấm nút quản lý thông báo -> mở `AnnouncementManagerModal`.
+     - Nhập nội dung + chọn mức độ (`CRITICAL` đỏ / `WARNING` vàng / `INFO` xanh)
+       -> bấm Phát -> gọi `POST /api/announcements`.
+  2. BACKEND LƯU & PHÁT SÓNG REALTIME:
+     - `SystemAnnouncementService` kiểm tra quyền ADMIN -> nếu `isActive = true`
+       thì tắt trạng thái active của các thông báo cũ (chỉ 1 thông báo chạy tại
+       1 thời điểm) -> lưu vào bảng `system_announcements`.
+     - Ngay lập tức gọi `realtimeEventService.broadcast("ANNOUNCEMENT_CHANGED", ...)`.
+  3. TẤT CẢ CLIENT NHẬN & CHẠY CHỮ TỪ PHẢI SANG TRÁI:
+     - Khi mới mở web (kể cả chưa đăng nhập): gọi API công khai
+       `GET /api/announcements/active` để lấy thông báo đang bật.
+     - Khi đang mở web: `EventSource` nhận event `ANNOUNCEMENT_CHANGED` -> tự
+       gọi lại `GET /api/announcements/active`.
+     - Component `AnnouncementTicker` render thanh banner trên cùng trang.
+     - Hiệu ứng chạy chữ bằng CSS `@keyframes` trong `frontend/src/index.css`
+       di chuyển liên tục từ **phải sang trái**, hết chu trình tự lặp lại vô hạn
+       (có hỗ trợ dừng mượt khi người dùng bật `prefers-reduced-motion`).
+
+================================================================================
+5. LUỒNG CALL MAP (BẢN ĐỒ) NHƯ THẾ NÀO? (`SecurityMap.jsx`)
+================================================================================
+Luồng bản đồ gồm 5 bước độc lập chạy trong `frontend/src/components/SecurityMap.jsx`:
+
+Bước 1 — Khởi tạo bản đồ Leaflet (chạy 1 lần khi mount):
+  - `L.map(containerRef.current).setView([10.7725, 106.698], 13)` (trung tâm TP.HCM).
+  - Tạo sẵn 4 nhóm lớp `L.layerGroup().addTo(map)`:
+    `incidents`, `units`, `responders`, `search`.
+
+Bước 2 — Gọi ảnh nền bản đồ (Tile Layer từ Esri ArcGIS Online):
+  - Mỗi khi người dùng đổi `mapStyle` (`satellite` <-> `street`):
+    + Xóa lớp ảnh cũ `map.removeLayer(tileRef.current)`.
+    + Gọi `L.tileLayer(url, { maxZoom: 19 }).addTo(map)` tới server Esri:
+      * Vệ tinh: `https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}`
+      * Đường phố: `https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}`
+  - Leaflet tự tính toán các ô vuông `{z}/{y}/{x}` tương ứng mức zoom và vị trí
+    để tải ảnh trực tiếp từ máy chủ Esri (không qua Backend, không cần API key).
+
+Bước 3 — Vẽ 3 lớp dữ liệu từ Database MySQL lên bản đồ:
+  - Dữ liệu `incidents`, `units`, `users` được `App.jsx` lấy từ Backend API rồi
+    truyền qua props vào `SecurityMap`.
+  - Mỗi khi dữ liệu thay đổi hoặc người dùng tick bật/tắt lớp:
+    + Xóa sạch lớp cũ (`clearLayers()`).
+    + Lớp `incidents`: với sự cố đang mở (`!= RESOLVED/REJECTED`), vẽ thêm vòng
+      tròn vùng nguy hiểm `L.circle([lat, lng], { radius: 350/220/140/80 })`,
+      sau đó đặt `L.marker` dùng `L.divIcon` (CRITICAL có class nhấp nháy).
+      Click vào marker -> gọi `onSelectIncident(inc.id)` mở bảng chi tiết.
+    + Lớp `units`: vẽ icon vuông mã lực lượng (CA / PCCC / CC) kèm `bindPopup`.
+    + Lớp `responders`: vẽ chấm tròn vị trí `currentLat, currentLng` của cán bộ
+      đổi màu theo `dutyStatus` (AVAILABLE / BUSY / OFFLINE).
+
+Bước 4 — Tìm kiếm địa chỉ (Geocoding gọi API ngoài):
+  - Người dùng nhập địa chỉ -> bấm Tìm -> `handleSearch()` gọi trực tiếp:
+    `GET https://geocode.arcgis.com/arcgis/rest/services/World/GeocodeServer/findAddressCandidates?SingleLine=...&countryCode=VNM&maxLocations=5&f=json`
+  - Nhận mảng tọa độ `candidates` (`location.y` = lat, `location.x` = lng).
+  - Nếu có 1 kết quả -> tự động bay tới (`map.setView([lat, lng], 16)`) và thả
+    chấm xanh `L.circleMarker`. Nếu nhiều kết quả -> hiện danh sách cho chọn.
+
+Bước 5 — GPS thiết bị, Pick Mode & Còi báo động:
+  - Nút GPS: gọi `navigator.geolocation.getCurrentPosition()` -> lấy tọa độ thực
+    -> bay tới điểm đó.
+  - Pick Mode (chọn điểm trên bản đồ khi tạo sự cố): đăng ký `map.on('click', e)`
+    -> lấy `e.latlng.lat`, `e.latlng.lng` truyền ngược về `CreateIncidentModal`.
+  - Còi báo động: nút Loa bật `setInterval` mỗi 1.8 giây phát tiếng bíp 880Hz
+    bằng `AudioContext` + `OscillatorNode` (Web Audio API) khi có sự cố CRITICAL.
+
+================================================================================
+6. LUỒNG NGHIỆP VỤ LÕI: SỰ CỐ -> ĐIỀU PHỐI -> XỬ LÝ -> ĐÓNG HỒ SƠ
+================================================================================
+Đây là luồng xương sống kết nối nhiều bảng SQL nhất:
+
+  [1] BÁO CÁO SỰ CỐ / BẤM SOS 1 CHẠM:
+      - Người dân/cán bộ bấm "Báo cáo sự cố" (hoặc nút đỏ SOS ở Topbar -> tự lấy
+        GPS + đặt sẵn mức CRITICAL).
+      - Gửi `POST /api/incidents` -> lưu bảng `incidents` (trạng thái `NEW`, tự
+        sinh mã `INC-YYYYMMDD-XXXX`) + ghi nhật ký `incident_logs` + bắn SSE
+        `INCIDENT_CHANGED`.
+
+  [2] TIẾP NHẬN & XÁC MINH (Admin / Dispatcher):
+      - Mở chi tiết sự cố -> bấm Xác minh (`PATCH /api/incidents/{id}/verify`)
+        chuyển sang `VERIFIED` (hoặc Từ chối -> `REJECTED` nếu tin giả).
+      - Ghi thêm 1 dòng vào `incident_logs`.
+
+  [3] ĐIỀU PHỐI ĐA LỰC LƯỢNG (Admin / Dispatcher):
+      - Chọn 1 hoặc nhiều đơn vị (Công an, PCCC, Cấp cứu) + cán bộ phụ trách +
+        chỉ thị -> gọi `POST /api/dispatches`.
+      - Lưu vào `incident_dispatches` (trạng thái `ASSIGNED`), tự đổi trạng thái
+        sự cố sang `DISPATCHED`, tự tạo thông báo trong `notifications` cho cán
+        bộ được giao, ghi `incident_logs`, bắn SSE `DISPATCH_CHANGED`.
+
+  [4] XỬ LÝ HIỆN TRƯỜNG (Responder):
+      - Cán bộ vào tab Điều phối -> cập nhật tiến độ nhiệm vụ:
+        `ASSIGNED` -> `EN_ROUTE` (đang đến) -> `ON_SCENE` (tại hiện trường) ->
+        `COMPLETED` (hoàn thành, kèm `resultNote`) qua `PATCH /api/dispatches/{id}/status`.
+      - Upload ảnh/video bằng chứng giai đoạn `BEFORE` / `DURING` / `AFTER` qua
+        `POST /api/media/upload` (lưu `media_files` + `backend/uploads/`).
+
+  [5] ĐÓNG HỒ SƠ & ĐÁNH GIÁ:
+      - Dispatcher/Admin bấm Giải quyết (`PATCH /api/incidents/{id}/resolve`) ->
+        trạng thái `RESOLVED`.
+      - Người dân/người dùng gửi đánh giá 1–5 sao (`POST /api/reviews` -> lưu
+        `incident_reviews`) hoặc xuất biên bản `.docx` / `.pdf`.
+
+================================================================================
+7. LUỒNG CHAT HỖ TRỢ TRỰC TUYẾN (SUPPORT CHAT + SSE)
+================================================================================
+  1. MỞ PHIÊN CHAT (Citizen / Dispatcher / Responder):
+     - Bấm nút nổi "Hỗ trợ" ở góc dưới-phải (`SupportChatWidget.jsx`).
+     - Gọi `GET /api/support-chat/conversations` lấy hội thoại của chính mình.
+     - Nếu chưa có hội thoại, nhập tin nhắn đầu tiên -> gọi
+       `POST /api/support-chat/conversations` (tạo bản ghi `support_conversations`
+       + tin nhắn đầu trong `support_messages`).
+  2. GỬI & NHẬN TIN NHẮN REALTIME:
+     - Gửi tin tiếp theo: `POST /api/support-chat/conversations/{id}/messages`.
+     - Backend kiểm tra quyền (chỉ chủ hội thoại hoặc ADMIN mới được gửi/đọc —
+       chống IDOR), lưu vào `support_messages`, cập nhật `last_message_at`, rồi
+       bắn SSE `SUPPORT_CHAT_CHANGED`.
+  3. ADMIN TIẾP NHẬN & TRẢ LỜI (`SupportChatAdminView.jsx`):
+     - Tab "Chat hỗ trợ" chia 2 cột (danh sách hội thoại bên trái + khung chat
+       bên phải).
+     - Nhận SSE `SUPPORT_CHAT_CHANGED` -> tự reload tin nhắn mới của cả Admin
+       lẫn người dùng ở Widget mà không cần F5.
+     - Admin có thể bấm Đóng / Mở lại hội thoại (`PATCH .../status`).
+
+================================================================================
+8. LUỒNG GÓP Ý & CẬP NHẬT TRỰC CA GPS
+================================================================================
+- Luồng Góp ý (`FeedbacksView.jsx` <-> `feedbacks`):
+  + Mọi user gửi góp ý (loại + sao + nội dung) -> `POST /api/feedbacks` -> bắn
+    SSE `FEEDBACK_CHANGED`.
+  + Chỉ ADMIN mới thấy nút trả lời và gọi được `PATCH /api/feedbacks/{id}/reply`.
+- Luồng Trực ca & GPS (`App.jsx` Topbar <-> `PATCH /api/users/me/duty`):
+  + Người dùng tự đổi trạng thái (`AVAILABLE` / `BUSY` / `OFFLINE`) hoặc bấm
+    cập nhật tọa độ GPS hiện tại -> Backend cập nhật `duty_status`, `current_lat`,
+    `current_lng` của chính user trong JWT -> chấm xanh/vàng/xám trên bản đồ
+    `SecurityMap` tự di chuyển theo.
+
+================================================================================
+9. CHEAT-SHEET: MỞ FILE NÀO KHI ÔN LẠI TỪNG LUỒNG?
+================================================================================
+- Kết nối API & Token       : `frontend/src/api.js`
+- Bảo mật JWT & Phân quyền  : `backend/src/main/java/com/urbansecurity/security/SecurityConfig.java`
+                              `backend/src/main/java/com/urbansecurity/security/JwtAuthFilter.java`
+- Realtime SSE              : `backend/src/main/java/com/urbansecurity/service/RealtimeEventService.java`
+                              `frontend/src/App.jsx` (đoạn `new EventSource`)
+- Bản đồ & ArcGIS & GPS     : `frontend/src/components/SecurityMap.jsx`
+- Xuất Word / PDF / CSV     : `frontend/src/exportReport.js`
+- Thông báo chạy chữ        : `frontend/src/components/AnnouncementBanner.jsx`
+                              `frontend/src/index.css` (keyframes marquee)
+- Thông báo cá nhân         : `frontend/src/components/NotificationDrawer.jsx`
+- Chat hỗ trợ               : `frontend/src/components/SupportChatWidget.jsx`
+                              `frontend/src/components/SupportChatAdminView.jsx`
+- Test toàn bộ luồng        : `backend/src/test/java/com/urbansecurity/UrbanSecurityWorkflowTest.java`
+================================================================================
