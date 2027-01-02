@@ -47,7 +47,7 @@ public class AnnouncementService {
                 .isActive(active)
                 .updatedBy(admin)
                 .build());
-        realtimeEventService.broadcast("ANNOUNCEMENT_CHANGED", Map.of("action", "CREATED", "id", saved.getId()));
+        realtimeEventService.broadcastPublic("ANNOUNCEMENT_CHANGED", Map.of("action", "CREATED", "id", saved.getId()));
         return AnnouncementDto.Response.from(saved);
     }
 
@@ -63,7 +63,7 @@ public class AnnouncementService {
         item.setIsActive(active);
         item.setUpdatedBy(admin);
         SystemAnnouncement saved = repository.save(item);
-        realtimeEventService.broadcast("ANNOUNCEMENT_CHANGED", Map.of("action", "TOGGLED", "id", id));
+        realtimeEventService.broadcastPublic("ANNOUNCEMENT_CHANGED", Map.of("action", "TOGGLED", "id", id));
         return AnnouncementDto.Response.from(saved);
     }
 
@@ -72,6 +72,6 @@ public class AnnouncementService {
         SystemAnnouncement item = repository.findById(id)
                 .orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy thông báo id=" + id));
         repository.delete(item);
-        realtimeEventService.broadcast("ANNOUNCEMENT_CHANGED", Map.of("action", "DELETED", "id", id));
+        realtimeEventService.broadcastPublic("ANNOUNCEMENT_CHANGED", Map.of("action", "DELETED", "id", id));
     }
 }

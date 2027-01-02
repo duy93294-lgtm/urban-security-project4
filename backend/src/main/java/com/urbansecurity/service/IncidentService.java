@@ -5,6 +5,8 @@ import com.urbansecurity.dto.SecondaryDtos;
 import com.urbansecurity.entity.*;
 import com.urbansecurity.entity.enums.IncidentSource;
 import com.urbansecurity.entity.enums.IncidentStatus;
+import com.urbansecurity.entity.enums.NotificationActionStatus;
+import com.urbansecurity.entity.enums.NotificationType;
 import com.urbansecurity.entity.enums.Severity;
 import com.urbansecurity.exception.BadRequestException;
 import com.urbansecurity.exception.ForbiddenException;
@@ -31,6 +33,7 @@ public class IncidentService {
     private final UserRepository userRepository;
     private final IncidentLogRepository incidentLogRepository;
     private final NotificationRepository notificationRepository;
+    private final NotificationService notificationService;
     private final IncidentReviewRepository incidentReviewRepository;
     private final MediaFileRepository mediaFileRepository;
     private final MediaFileService mediaFileService;
@@ -80,6 +83,16 @@ public class IncidentService {
         if (reporter != null) {
             saveLog(incident, null, reporter, "CREATE_INCIDENT", "Báo cáo sự cố mới: " + incident.getTitle());
         }
+        notificationService.notifyAdmins(
+                reporter,
+                incident,
+                "Báo cáo sự cố mới #" + incident.getCode() + ": " + incident.getTitle(),
+                (incident.getAddress() != null ? "Địa chỉ: " + incident.getAddress() + ". " : "")
+                        + (incident.getDescription() != null ? incident.getDescription() : "Cần Admin xác minh trước khi điều phối."),
+                NotificationType.INCIDENT_REPORT,
+                "INCIDENT",
+                incident.getSeverity()
+        );
         realtimeEventService.broadcast("INCIDENT_CHANGED", Map.of(
                 "action", "CREATED",
                 "incidentId", incident.getId(),
@@ -108,8 +121,8 @@ public class IncidentService {
     @Transactional
     public IncidentDto.Response verify(Long id, IncidentDto.ActionRequest req) {
         Incident incident = getEntity(id);
-        if (incident.getStatus() != IncidentStatus.PENDING) {
-            throw new BadRequestException("Chỉ có thể duyệt sự cố đang ở trạng thái PENDING");
+        if (incident.getStatus() != IncidentStatus.PENDING && incident.getStatus() != IncidentStatus.NEEDS_INFO) {
+            throw new BadRequestException("Chỉ có thể xác minh sự cố đang ở trạng thái Chờ xác minh hoặc Cần bổ sung");
         }
         User actor = getUser(req.actorId());
         if (req.severity() != null) incident.setSeverity(req.severity());
@@ -120,10 +133,36 @@ public class IncidentService {
 
         saveLog(incident, null, actor, "VERIFY_INCIDENT",
                 req.note() != null ? req.note() : "Xác minh sự cố mức độ " + incident.getSeverity());
-        notifyReporter(incident,
+        notifyReporter(incident, actor,
                 "Sự cố #" + incident.getCode() + " đã được xác minh",
-                "Trung tâm điều hành đã xác minh sự cố của bạn và đang chuẩn bị điều phối lực lượng.");
+                "Trung tâm điều hành (" + actor.getFullName() + ") đã xác minh báo cáo sự cố của bạn và sẵn sàng điều phối lực lượng.",
+                NotificationType.VERIFICATION, "VERIFICATION", incident.getSeverity(), NotificationActionStatus.COMPLETED);
         realtimeEventService.broadcast("INCIDENT_CHANGED", Map.of("action", "VERIFIED", "incidentId", incident.getId()));
+
+        return IncidentDto.Response.from(incident);
+    }
+
+    @Transactional
+    public IncidentDto.Response requestInfo(Long id, IncidentDto.ActionRequest req) {
+        Incident incident = getEntity(id);
+        if (incident.getStatus() != IncidentStatus.PENDING && incident.getStatus() != IncidentStatus.NEEDS_INFO) {
+            throw new BadRequestException("Chỉ có thể yêu cầu bổ sung cho sự cố đang chờ xác minh");
+        }
+        User actor = getUser(req.actorId());
+        incident.setStatus(IncidentStatus.NEEDS_INFO);
+        incident.setVerifiedBy(actor);
+        incident.setVerifiedAt(LocalDateTime.now());
+        incident = incidentRepository.save(incident);
+
+        String note = (req.note() != null && !req.note().isBlank())
+                ? req.note().trim()
+                : "Vui lòng bổ sung thêm hình ảnh, mô tả chi tiết hoặc vị trí chính xác để Admin xác minh.";
+        saveLog(incident, null, actor, "REQUEST_INFO", note);
+        notifyReporter(incident, actor,
+                "Yêu cầu bổ sung thông tin sự cố #" + incident.getCode(),
+                note,
+                NotificationType.VERIFICATION, "VERIFICATION", Severity.HIGH, NotificationActionStatus.PENDING);
+        realtimeEventService.broadcast("INCIDENT_CHANGED", Map.of("action", "REQUEST_INFO", "incidentId", incident.getId()));
 
         return IncidentDto.Response.from(incident);
     }
@@ -131,8 +170,10 @@ public class IncidentService {
     @Transactional
     public IncidentDto.Response reject(Long id, IncidentDto.ActionRequest req) {
         Incident incident = getEntity(id);
-        if (incident.getStatus() != IncidentStatus.PENDING && incident.getStatus() != IncidentStatus.VERIFIED) {
-            throw new BadRequestException("Chỉ có thể từ chối sự cố ở trạng thái PENDING hoặc VERIFIED");
+        if (incident.getStatus() != IncidentStatus.PENDING
+                && incident.getStatus() != IncidentStatus.NEEDS_INFO
+                && incident.getStatus() != IncidentStatus.VERIFIED) {
+            throw new BadRequestException("Chỉ có thể từ chối sự cố ở trạng thái Chờ xác minh, Cần bổ sung hoặc Đã xác minh");
         }
         User actor = getUser(req.actorId());
         incident.setStatus(IncidentStatus.REJECTED);
@@ -142,9 +183,10 @@ public class IncidentService {
 
         saveLog(incident, null, actor, "REJECT_INCIDENT",
                 req.note() != null ? req.note() : "Từ chối báo cáo sự cố");
-        notifyReporter(incident,
-                "Sự cố #" + incident.getCode() + " bị từ chối",
-                req.note() != null ? req.note() : "Báo cáo sự cố không hợp lệ hoặc trùng lặp.");
+        notifyReporter(incident, actor,
+                "Sự cố #" + incident.getCode() + " bị từ chối xác minh",
+                req.note() != null ? req.note() : "Báo cáo sự cố không hợp lệ hoặc trùng lặp.",
+                NotificationType.VERIFICATION, "VERIFICATION", Severity.MEDIUM, NotificationActionStatus.ARCHIVED);
         realtimeEventService.broadcast("INCIDENT_CHANGED", Map.of("action", "REJECTED", "incidentId", incident.getId()));
 
         return IncidentDto.Response.from(incident);
@@ -163,9 +205,10 @@ public class IncidentService {
 
         saveLog(incident, null, actor, "RESOLVE_INCIDENT",
                 req.note() != null ? req.note() : "Đã hoàn tất xử lý và đóng hồ sơ sự cố.");
-        notifyReporter(incident,
-                "Sự cố #" + incident.getCode() + " đã hoàn tất",
-                "Các lực lượng đã xử lý xong. Bạn có thể để lại đánh giá chất lượng phục vụ.");
+        notifyReporter(incident, actor,
+                "Sự cố #" + incident.getCode() + " đã hoàn tất xử lý",
+                "Các lực lượng đã xử lý xong. Bạn có thể để lại đánh giá chất lượng phục vụ.",
+                NotificationType.VERIFICATION, "INCIDENT", Severity.LOW, NotificationActionStatus.COMPLETED);
         realtimeEventService.broadcast("INCIDENT_CHANGED", Map.of("action", "RESOLVED", "incidentId", incident.getId()));
 
         return IncidentDto.Response.from(incident);
@@ -228,14 +271,27 @@ public class IncidentService {
                 .build());
     }
 
-    private void notifyReporter(Incident incident, String title, String body) {
+    private void notifyReporter(
+            Incident incident,
+            User sender,
+            String title,
+            String body,
+            NotificationType type,
+            String moduleGroup,
+            Severity priority,
+            NotificationActionStatus actionStatus
+    ) {
         if (incident.getReporter() == null) return;
-        notificationRepository.save(Notification.builder()
-                .user(incident.getReporter())
-                .incident(incident)
-                .title(title)
-                .body(body)
-                .isRead(false)
-                .build());
+        notificationService.create(
+                incident.getReporter(),
+                sender,
+                incident,
+                title,
+                body,
+                type,
+                moduleGroup,
+                priority,
+                actionStatus
+        );
     }
 }

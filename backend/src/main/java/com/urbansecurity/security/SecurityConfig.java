@@ -66,24 +66,52 @@ public class SecurityConfig {
                         .requestMatchers("/swagger-ui/**", "/swagger-ui.html", "/v3/api-docs/**", "/uploads/**").permitAll()
                         .requestMatchers(HttpMethod.GET, "/api/incident-types/**", "/api/units/**", "/api/announcements/active", "/api/events/stream").permitAll()
 
-                        // Admin-only incident lifecycle & catalog/user management
-                        .requestMatchers(HttpMethod.PATCH, "/api/incidents/*/verify", "/api/incidents/*/reject", "/api/incidents/*/resolve").hasRole("ADMIN")
-                        .requestMatchers(HttpMethod.PATCH, "/api/feedbacks/*/reply").hasRole("ADMIN")
-                        .requestMatchers(HttpMethod.PATCH, "/api/support-chat/conversations/*/status").hasRole("ADMIN")
-                        .requestMatchers("/api/announcements/**").hasRole("ADMIN")
-                        .requestMatchers(HttpMethod.DELETE, "/api/incidents/*").hasRole("ADMIN")
-                        .requestMatchers(HttpMethod.POST, "/api/dispatches").hasRole("ADMIN")
-                        .requestMatchers(HttpMethod.PUT, "/api/dispatches/*").hasRole("ADMIN")
-                        .requestMatchers(HttpMethod.DELETE, "/api/dispatches/*").hasRole("ADMIN")
-                        .requestMatchers(HttpMethod.POST, "/api/units/**", "/api/users/**", "/api/incident-types/**", "/api/roles/**").hasRole("ADMIN")
-                        .requestMatchers(HttpMethod.PUT, "/api/units/**", "/api/users/**", "/api/incident-types/**", "/api/roles/**").hasRole("ADMIN")
-                        .requestMatchers(HttpMethod.DELETE, "/api/units/**", "/api/users/**", "/api/incident-types/**", "/api/roles/**").hasRole("ADMIN")
+                        // Granular permission-based incident CRUD, verification & lifecycle
+                        .requestMatchers(HttpMethod.GET, "/api/incidents/**").hasAuthority("PERM_DATA_VIEW")
+                        .requestMatchers(HttpMethod.POST, "/api/incidents").hasAuthority("PERM_DATA_CREATE")
+                        .requestMatchers(HttpMethod.PUT, "/api/incidents/*").hasAuthority("PERM_DATA_EDIT")
+                        .requestMatchers(HttpMethod.PATCH,
+                                "/api/incidents/*/verify",
+                                "/api/incidents/*/reject",
+                                "/api/incidents/*/request-info",
+                                "/api/incidents/*/resolve")
+                        .hasAuthority("PERM_VERIFY_APPROVE")
+                        .requestMatchers(HttpMethod.DELETE, "/api/incidents/*").hasAuthority("PERM_DATA_DELETE")
 
-                        // Responders + Admin can read users/responders and update dispatch status
-                        .requestMatchers(HttpMethod.GET, "/api/users", "/api/users/*", "/api/dispatches/*")
-                        .hasAnyRole("ADMIN", "FIREFIGHTER", "MEDICAL", "TRAFFIC_POLICE")
+                        // Dispatch management & responder status updates
+                        .requestMatchers(HttpMethod.POST, "/api/dispatches").hasAuthority("PERM_DISPATCH_MANAGE")
+                        .requestMatchers(HttpMethod.PUT, "/api/dispatches/*").hasAuthority("PERM_DISPATCH_MANAGE")
+                        .requestMatchers(HttpMethod.DELETE, "/api/dispatches/*").hasAuthority("PERM_DISPATCH_MANAGE")
                         .requestMatchers(HttpMethod.PATCH, "/api/dispatches/*/status")
-                        .hasAnyRole("ADMIN", "FIREFIGHTER", "MEDICAL", "TRAFFIC_POLICE")
+                        .hasAnyAuthority("PERM_TASK_ACCEPT", "PERM_STATUS_UPDATE", "PERM_DISPATCH_MANAGE")
+
+                        // Analytics & reporting endpoints
+                        .requestMatchers(HttpMethod.GET, "/api/reviews/stats/units").hasAuthority("PERM_REPORT_VIEW")
+
+                        // Feedback reply, support chat status, targeted notifications & broadcast announcements
+                        .requestMatchers(HttpMethod.POST, "/api/notifications/send").hasAuthority("PERM_NOTIFICATION_MANAGE")
+                        .requestMatchers(HttpMethod.PATCH, "/api/feedbacks/*/reply")
+                        .hasAnyAuthority("PERM_NOTIFICATION_MANAGE", "PERM_VERIFY_APPROVE")
+                        .requestMatchers(HttpMethod.PATCH, "/api/support-chat/conversations/*/status")
+                        .hasAnyAuthority("PERM_NOTIFICATION_MANAGE", "PERM_USER_MANAGE")
+                        .requestMatchers("/api/announcements/**").hasAuthority("PERM_NOTIFICATION_MANAGE")
+
+                        // User & System Configuration (Roles, Units, Incident Types)
+                        .requestMatchers(HttpMethod.GET, "/api/roles/permissions").authenticated()
+                        .requestMatchers(HttpMethod.GET, "/api/roles", "/api/roles/*")
+                        .hasAnyAuthority("PERM_USER_MANAGE", "PERM_SYSTEM_CONFIG")
+                        .requestMatchers(HttpMethod.POST, "/api/users/**").hasAuthority("PERM_USER_MANAGE")
+                        .requestMatchers(HttpMethod.PUT, "/api/users/**").hasAuthority("PERM_USER_MANAGE")
+                        .requestMatchers(HttpMethod.DELETE, "/api/users/**").hasAuthority("PERM_USER_MANAGE")
+                        .requestMatchers(HttpMethod.POST, "/api/units/**", "/api/incident-types/**", "/api/roles/**").hasAuthority("PERM_SYSTEM_CONFIG")
+                        .requestMatchers(HttpMethod.PUT, "/api/units/**", "/api/incident-types/**", "/api/roles/**").hasAuthority("PERM_SYSTEM_CONFIG")
+                        .requestMatchers(HttpMethod.DELETE, "/api/units/**", "/api/incident-types/**", "/api/roles/**").hasAuthority("PERM_SYSTEM_CONFIG")
+
+                        // Responders, Dispatchers & Admin can update duty status & read operational staff/dispatch details
+                        .requestMatchers(HttpMethod.PATCH, "/api/users/me/duty")
+                        .hasAnyRole("ADMIN", "DISPATCHER", "FIREFIGHTER", "MEDICAL", "TRAFFIC_POLICE")
+                        .requestMatchers(HttpMethod.GET, "/api/users", "/api/users/*", "/api/dispatches/*")
+                        .hasAnyRole("ADMIN", "DISPATCHER", "FIREFIGHTER", "MEDICAL", "TRAFFIC_POLICE")
 
                         // Only citizens submit rescue quality reviews
                         .requestMatchers(HttpMethod.POST, "/api/reviews").hasRole("USER")

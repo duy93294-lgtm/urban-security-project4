@@ -6,26 +6,32 @@
 
 }
 
-/* === SEMANTIC === */
+/* === SEMANTIC (Xuân Hoàng Kim — Luxury Modern Tết Bento) === */
 :root {
-  --color-primary: #1E293B;
+  --color-primary: #DC2626;
   --color-on-primary: #FFFFFF;
-  --color-secondary: #334155;
-  --color-on-secondary: #FFFFFF;
-  --color-accent: #22C55E;
-  --color-on-accent: #0F172A;
-  --color-background: #0F172A;
-  --color-foreground: #F8FAFC;
-  --color-card: #1B2336;
-  --color-card-foreground: #F8FAFC;
-  --color-muted: #272F42;
-  --color-muted-foreground: #94A3B8;
-  --color-border: #475569;
-  --color-destructive: #EF4444;
-  --color-on-destructive: #000000;
-  --color-ring: #FFFFFF;
-  --font-heading: "Fira Code", monospace;
-  --font-body: "Fira Sans", sans-serif;
+  --color-secondary: #FEF3E7;
+  --color-on-secondary: #1C1917;
+  --color-accent: #D97706;
+  --color-accent-light: #F59E0B;
+  --color-accent-end: #EA580C;
+  --color-highlight: #F59E0B;
+  --color-on-accent: #FFFFFF;
+  --color-background: #FFFBF7;
+  --color-background-deep: #FDF2E9;
+  --color-foreground: #1C1917;
+  --color-card: #FFFFFF;
+  --color-card-foreground: #1C1917;
+  --color-muted: #FEF3E7;
+  --color-muted-foreground: #78716C;
+  --color-border: #F1DFD1;
+  --color-success: #059669;
+  --color-destructive: #BE123C;
+  --color-on-destructive: #FFFFFF;
+  --color-ring: #DC2626;
+  --font-heading: "Plus Jakarta Sans", system-ui, sans-serif;
+  --font-body: "Plus Jakarta Sans", system-ui, sans-serif;
+  --font-mono: "JetBrains Mono", monospace;
   --space-xs: 2px;
   --space-sm: 4px;
   --space-md: 8px;

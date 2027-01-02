@@ -33,4 +33,54 @@ public interface UserRepository extends JpaRepository<User, Long> {
             @Param("roleCode") String roleCode,
             @Param("dutyStatus") DutyStatus dutyStatus
     );
+
+    @Query("""
+            SELECT u FROM User u
+            JOIN FETCH u.role r
+            LEFT JOIN FETCH u.unit
+            WHERE r.code IN :roleCodes
+              AND u.status = com.urbansecurity.entity.enums.UserStatus.ACTIVE
+            ORDER BY u.id ASC
+            """)
+    List<User> findActiveByRoleCodes(@Param("roleCodes") List<String> roleCodes);
+
+    @Query("""
+            SELECT DISTINCT u FROM User u
+            JOIN FETCH u.role r
+            LEFT JOIN FETCH u.unit
+            JOIN r.permissions p
+            WHERE p = :permissionCode
+              AND u.status = com.urbansecurity.entity.enums.UserStatus.ACTIVE
+            ORDER BY u.id ASC
+            """)
+    List<User> findActiveByPermission(@Param("permissionCode") String permissionCode);
+
+    @Query("""
+            SELECT u FROM User u
+            JOIN FETCH u.role r
+            LEFT JOIN FETCH u.unit
+            WHERE u.status = com.urbansecurity.entity.enums.UserStatus.ACTIVE
+            ORDER BY u.id ASC
+            """)
+    List<User> findAllActiveWithRole();
+
+    @Query("""
+            SELECT u FROM User u
+            JOIN FETCH u.role r
+            LEFT JOIN FETCH u.unit
+            WHERE u.id IN :ids
+              AND u.status = com.urbansecurity.entity.enums.UserStatus.ACTIVE
+            ORDER BY u.id ASC
+            """)
+    List<User> findActiveByIdsWithRole(@Param("ids") List<Long> ids);
+
+    @Query("""
+            SELECT u FROM User u
+            JOIN FETCH u.role r
+            LEFT JOIN FETCH u.unit un
+            WHERE un.id = :unitId
+              AND u.status = com.urbansecurity.entity.enums.UserStatus.ACTIVE
+            ORDER BY u.id ASC
+            """)
+    List<User> findActiveByUnitIdWithRole(@Param("unitId") Long unitId);
 }

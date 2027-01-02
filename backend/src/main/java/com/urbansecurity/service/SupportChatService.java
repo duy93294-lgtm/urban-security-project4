@@ -5,6 +5,10 @@ import com.urbansecurity.entity.SupportConversation;
 import com.urbansecurity.entity.SupportMessage;
 import com.urbansecurity.entity.User;
 import com.urbansecurity.entity.enums.ConversationStatus;
+import com.urbansecurity.entity.enums.NotificationActionStatus;
+import com.urbansecurity.entity.enums.NotificationCategory;
+import com.urbansecurity.entity.enums.NotificationType;
+import com.urbansecurity.entity.enums.Severity;
 import com.urbansecurity.exception.BadRequestException;
 import com.urbansecurity.exception.ForbiddenException;
 import com.urbansecurity.exception.ResourceNotFoundException;
@@ -17,8 +21,10 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDateTime;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 @Service
 @RequiredArgsConstructor
@@ -26,11 +32,13 @@ public class SupportChatService {
     private final SupportConversationRepository conversationRepository;
     private final SupportMessageRepository messageRepository;
     private final UserRepository userRepository;
+    private final NotificationService notificationService;
     private final RealtimeEventService realtimeEventService;
 
     @Transactional(readOnly = true)
     public List<SupportChatDto.ConversationResponse> listConversations(UserPrincipal principal, ConversationStatus status) {
-        Long scopeUserId = principal.isAdmin() ? null : principal.id();
+        boolean canManageAll = principal.isAdmin() || principal.hasPermission("NOTIFICATION_MANAGE");
+        Long scopeUserId = canManageAll ? null : principal.id();
         return conversationRepository.findByFilters(scopeUserId, status).stream()
                 .map(c -> toConversationResponse(c, principal.id()))
                 .toList();
@@ -57,7 +65,10 @@ public class SupportChatService {
                 .status(ConversationStatus.OPEN)
                 .lastMessageAt(LocalDateTime.now())
                 .build());
-        realtimeEventService.broadcast("SUPPORT_CHAT_CHANGED", Map.of("action", "CONVERSATION_OPENED", "conversationId", saved.getId()));
+        Set<Long> sseTargets = new LinkedHashSet<>();
+        sseTargets.add(user.getId());
+        userRepository.findActiveByPermission("NOTIFICATION_MANAGE").forEach(a -> sseTargets.add(a.getId()));
+        realtimeEventService.sendToUsers(sseTargets, "SUPPORT_CHAT_CHANGED", Map.of("action", "CONVERSATION_OPENED", "conversationId", saved.getId()));
         return SupportChatDto.ConversationResponse.from(saved, null, 0);
     }
 
@@ -95,7 +106,56 @@ public class SupportChatService {
                 .isRead(false)
                 .build());
 
-        realtimeEventService.broadcast("SUPPORT_CHAT_CHANGED", Map.of(
+        Set<Long> sseTargets = new LinkedHashSet<>();
+        sseTargets.add(conv.getUser().getId());
+        sseTargets.add(sender.getId());
+        if (conv.getAssignedAdmin() != null) sseTargets.add(conv.getAssignedAdmin().getId());
+
+        // Deliver private CHAT notification strictly to conversation participants only
+        if (sender.getId().equals(conv.getUser().getId())) {
+            if (conv.getAssignedAdmin() != null && !conv.getAssignedAdmin().getId().equals(sender.getId())) {
+                notificationService.create(
+                        conv.getAssignedAdmin(),
+                        sender,
+                        null,
+                        "Tin nhắn hỗ trợ mới từ " + sender.getFullName(),
+                        saved.getContent(),
+                        NotificationType.SUPPORT_CHAT,
+                        NotificationCategory.CHAT,
+                        "SUPPORT",
+                        Severity.MEDIUM,
+                        NotificationActionStatus.PENDING
+                );
+            } else {
+                List<Long> managerIds = notificationService.notifyByPermission(
+                        "NOTIFICATION_MANAGE",
+                        sender,
+                        null,
+                        "Tin nhắn hỗ trợ mới từ " + sender.getFullName(),
+                        saved.getContent(),
+                        NotificationType.SUPPORT_CHAT,
+                        NotificationCategory.CHAT,
+                        "SUPPORT",
+                        Severity.MEDIUM
+                );
+                sseTargets.addAll(managerIds);
+            }
+        } else {
+            notificationService.create(
+                    conv.getUser(),
+                    sender,
+                    null,
+                    "Phản hồi hỗ trợ từ " + sender.getFullName(),
+                    saved.getContent(),
+                    NotificationType.SUPPORT_CHAT,
+                    NotificationCategory.CHAT,
+                    "SUPPORT",
+                    Severity.MEDIUM,
+                    NotificationActionStatus.PENDING
+            );
+        }
+
+        realtimeEventService.sendToUsers(sseTargets, "SUPPORT_CHAT_CHANGED", Map.of(
                 "action", "MESSAGE_SENT",
                 "conversationId", conv.getId(),
                 "senderId", sender.getId()
@@ -111,7 +171,11 @@ public class SupportChatService {
             userRepository.findByIdWithRoleAndUnit(adminPrincipal.id()).ifPresent(conv::setAssignedAdmin);
         }
         SupportConversation saved = conversationRepository.save(conv);
-        realtimeEventService.broadcast("SUPPORT_CHAT_CHANGED", Map.of(
+        Set<Long> sseTargets = new LinkedHashSet<>();
+        sseTargets.add(conv.getUser().getId());
+        sseTargets.add(adminPrincipal.id());
+        if (conv.getAssignedAdmin() != null) sseTargets.add(conv.getAssignedAdmin().getId());
+        realtimeEventService.sendToUsers(sseTargets, "SUPPORT_CHAT_CHANGED", Map.of(
                 "action", "STATUS_" + status.name(),
                 "conversationId", conv.getId()
         ));
@@ -124,7 +188,8 @@ public class SupportChatService {
     }
 
     private void assertCanAccess(SupportConversation conv, UserPrincipal principal) {
-        if (!principal.isAdmin() && !conv.getUser().getId().equals(principal.id())) {
+        boolean canManageAll = principal.isAdmin() || principal.hasPermission("NOTIFICATION_MANAGE");
+        if (!canManageAll && !conv.getUser().getId().equals(principal.id())) {
             throw new ForbiddenException("Bạn không có quyền truy cập phiên chat hỗ trợ này");
         }
     }

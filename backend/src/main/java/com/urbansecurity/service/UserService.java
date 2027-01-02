@@ -5,6 +5,9 @@ import com.urbansecurity.entity.Role;
 import com.urbansecurity.entity.Unit;
 import com.urbansecurity.entity.User;
 import com.urbansecurity.entity.enums.DutyStatus;
+import com.urbansecurity.entity.enums.NotificationCategory;
+import com.urbansecurity.entity.enums.NotificationType;
+import com.urbansecurity.entity.enums.Severity;
 import com.urbansecurity.entity.enums.UserStatus;
 import com.urbansecurity.exception.BadRequestException;
 import com.urbansecurity.exception.ConflictException;
@@ -26,6 +29,7 @@ public class UserService {
     private final RoleRepository roleRepository;
     private final UnitRepository unitRepository;
     private final PasswordEncoder passwordEncoder;
+    private final NotificationService notificationService;
 
     @Transactional(readOnly = true)
     public List<UserDto.Response> findAll(Integer roleId, String roleCode, DutyStatus dutyStatus) {
@@ -115,10 +119,27 @@ public class UserService {
     @Transactional
     public UserDto.Response updateMyDuty(Long id, UserDto.DutyUpdateRequest req) {
         User user = getEntity(id);
+        DutyStatus oldStatus = user.getDutyStatus();
         if (req.dutyStatus() != null) user.setDutyStatus(req.dutyStatus());
         if (req.currentLat() != null) user.setCurrentLat(req.currentLat());
         if (req.currentLng() != null) user.setCurrentLng(req.currentLng());
-        return UserDto.Response.from(userRepository.save(user));
+        User saved = userRepository.save(user);
+        if (req.dutyStatus() != null && req.dutyStatus() != oldStatus
+                && !"user".equalsIgnoreCase(saved.getRole().getCode())) {
+            notificationService.notifyByPermission(
+                    "USER_MANAGE",
+                    saved,
+                    null,
+                    "Nhân sự cập nhật trạng thái trực: " + saved.getFullName(),
+                    "Cán bộ " + saved.getFullName() + " (" + saved.getRole().getName() + ") chuyển trạng thái từ "
+                            + (oldStatus != null ? oldStatus.name() : "OFFLINE") + " sang " + saved.getDutyStatus().name() + ".",
+                    NotificationType.STAFF_STATUS,
+                    NotificationCategory.ADMIN,
+                    "STAFF",
+                    Severity.LOW
+            );
+        }
+        return UserDto.Response.from(saved);
     }
 
     @Transactional
@@ -153,7 +174,15 @@ public class UserService {
     }
 
     @Transactional
-    public void delete(Long id) {
+    public void delete(Long id, Long currentUserId) {
+        if (currentUserId != null && currentUserId.equals(id)) {
+            throw new BadRequestException("Không thể tự xóa tài khoản đang đăng nhập");
+        }
         userRepository.delete(getEntity(id));
+    }
+
+    @Transactional
+    public void delete(Long id) {
+        delete(id, null);
     }
 }

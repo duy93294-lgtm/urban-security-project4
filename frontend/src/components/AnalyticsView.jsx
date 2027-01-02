@@ -43,14 +43,15 @@ const RANGE_OPTIONS = [
   { id: '7d', label: '7 ngày' },
 ];
 
-const TYPE_COLORS = ['#22C55E', '#38BDF8', '#F59E0B', '#EF4444', '#A855F7', '#14B8A6'];
+const TYPE_COLORS = ['#2563EB', '#0EA5E9', '#10B981', '#F59E0B', '#F43F5E', '#8B5CF6'];
 
 const STATUS_COLORS = {
   PENDING: '#F59E0B',
-  VERIFIED: '#38BDF8',
-  IN_PROGRESS: '#6366F1',
-  RESOLVED: '#22C55E',
-  REJECTED: '#64748B',
+  NEEDS_INFO: '#EA580C',
+  VERIFIED: '#0EA5E9',
+  IN_PROGRESS: '#2563EB',
+  RESOLVED: '#10B981',
+  REJECTED: '#94A3B8',
 };
 
 function prefersReducedMotion() {
@@ -100,7 +101,6 @@ export default function AnalyticsView({ incidents, realtimeTick, onNotify }) {
     [filteredIncidents]
   );
 
-  // KPI computations
   const kpis = useMemo(() => {
     const total = filteredIncidents.length;
     const resolved = filteredIncidents.filter((i) => i.status === 'RESOLVED').length;
@@ -109,7 +109,6 @@ export default function AnalyticsView({ incidents, realtimeTick, onNotify }) {
     ).length;
     const resolveRate = total > 0 ? Math.round((resolved / total) * 100) : 0;
 
-    // Average arrival time (assignedAt -> arrivedAt) in minutes; fallback to incident resolution duration
     const arrivalMins = dispatches
       .filter((d) => filteredIncidentIds.has(d.incidentId) && d.assignedAt && d.arrivedAt)
       .map((d) => (new Date(d.arrivedAt).getTime() - new Date(d.assignedAt).getTime()) / 60000)
@@ -139,7 +138,6 @@ export default function AnalyticsView({ incidents, realtimeTick, onNotify }) {
 
   const animDuration = prefersReducedMotion() ? 0 : 500;
 
-  // 1. Daily trend Line chart
   const trendData = useMemo(() => {
     const byDay = new Map();
     filteredIncidents.forEach((inc) => {
@@ -148,7 +146,6 @@ export default function AnalyticsView({ incidents, realtimeTick, onNotify }) {
       byDay.set(key, (byDay.get(key) || 0) + 1);
     });
     let sortedKeys = Array.from(byDay.keys()).sort();
-    // Pad to 7 consecutive days ending at the latest incident date so a 1-day dataset renders a clean curve
     if (sortedKeys.length > 0 && sortedKeys.length < 7) {
       const end = new Date(`${sortedKeys[sortedKeys.length - 1]}T00:00:00`);
       const padded = [];
@@ -169,12 +166,12 @@ export default function AnalyticsView({ incidents, realtimeTick, onNotify }) {
         {
           label: 'Số sự cố',
           data: sortedKeys.length ? sortedKeys.map((k) => byDay.get(k) || 0) : [0],
-          borderColor: '#22C55E',
-          backgroundColor: 'rgba(34, 197, 94, 0.16)',
-          pointBackgroundColor: '#22C55E',
-          pointBorderColor: '#0F172A',
+          borderColor: '#DC2626',
+          backgroundColor: 'rgba(220, 38, 38, 0.10)',
+          pointBackgroundColor: '#DC2626',
+          pointBorderColor: '#FFFFFF',
           pointBorderWidth: 2,
-          pointRadius: 4,
+          pointRadius: 5,
           fill: true,
           tension: 0.35,
         },
@@ -182,7 +179,6 @@ export default function AnalyticsView({ incidents, realtimeTick, onNotify }) {
     };
   }, [filteredIncidents]);
 
-  // 2. Category Bar chart
   const typeData = useMemo(() => {
     const counts = new Map();
     filteredIncidents.forEach((inc) => {
@@ -197,14 +193,13 @@ export default function AnalyticsView({ incidents, realtimeTick, onNotify }) {
           label: 'Sự cố',
           data: entries.length ? entries.map(([, v]) => v) : [0],
           backgroundColor: entries.map((_, idx) => TYPE_COLORS[idx % TYPE_COLORS.length]),
-          borderRadius: 6,
+          borderRadius: 8,
           maxBarThickness: 28,
         },
       ],
     };
   }, [filteredIncidents]);
 
-  // 3. Severity / Status Doughnut chart
   const donutData = useMemo(() => {
     if (donutMode === 'severity') {
       const keys = ['CRITICAL', 'HIGH', 'MEDIUM', 'LOW'];
@@ -214,23 +209,23 @@ export default function AnalyticsView({ incidents, realtimeTick, onNotify }) {
         datasets: [
           {
             data: counts,
-            backgroundColor: keys.map((k) => SEVERITY_META[k]?.color || '#64748B'),
-            borderColor: '#1B2336',
-            borderWidth: 2,
+            backgroundColor: keys.map((k) => SEVERITY_META[k]?.color || '#94A3B8'),
+            borderColor: '#FFFFFF',
+            borderWidth: 3,
           },
         ],
       };
     }
-    const keys = ['PENDING', 'VERIFIED', 'IN_PROGRESS', 'RESOLVED', 'REJECTED'];
+    const keys = ['PENDING', 'NEEDS_INFO', 'VERIFIED', 'IN_PROGRESS', 'RESOLVED', 'REJECTED'];
     const counts = keys.map((k) => filteredIncidents.filter((i) => i.status === k).length);
     return {
       labels: keys.map((k) => INCIDENT_STATUS_META[k]?.label || k),
       datasets: [
         {
           data: counts,
-          backgroundColor: keys.map((k) => STATUS_COLORS[k] || '#64748B'),
-          borderColor: '#1B2336',
-          borderWidth: 2,
+          backgroundColor: keys.map((k) => STATUS_COLORS[k] || '#94A3B8'),
+          borderColor: '#FFFFFF',
+          borderWidth: 3,
         },
       ],
     };
@@ -245,26 +240,25 @@ export default function AnalyticsView({ incidents, realtimeTick, onNotify }) {
         legend: { display: false },
         tooltip: {
           backgroundColor: '#0F172A',
-          borderColor: '#334155',
-          borderWidth: 1,
           titleColor: '#F8FAFC',
-          bodyColor: '#CBD5E1',
+          bodyColor: '#E2E8F0',
           padding: 10,
+          cornerRadius: 10,
         },
       },
       scales: {
         x: {
-          ticks: { color: '#94A3B8', font: { family: 'Fira Code, monospace', size: 11 } },
-          grid: { color: 'rgba(148, 163, 184, 0.08)' },
+          ticks: { color: '#64748B', font: { family: 'JetBrains Mono, monospace', size: 11 } },
+          grid: { color: 'rgba(15, 23, 42, 0.05)' },
         },
         y: {
           beginAtZero: true,
           ticks: {
             stepSize: 1,
-            color: '#94A3B8',
-            font: { family: 'Fira Code, monospace', size: 11 },
+            color: '#64748B',
+            font: { family: 'JetBrains Mono, monospace', size: 11 },
           },
-          grid: { color: 'rgba(148, 163, 184, 0.1)' },
+          grid: { color: 'rgba(15, 23, 42, 0.06)' },
         },
       },
     }),
@@ -278,11 +272,11 @@ export default function AnalyticsView({ incidents, realtimeTick, onNotify }) {
       scales: {
         x: {
           beginAtZero: true,
-          ticks: { stepSize: 1, color: '#94A3B8', font: { family: 'Fira Code, monospace', size: 11 } },
-          grid: { color: 'rgba(148, 163, 184, 0.1)' },
+          ticks: { stepSize: 1, color: '#64748B', font: { family: 'JetBrains Mono, monospace', size: 11 } },
+          grid: { color: 'rgba(15, 23, 42, 0.06)' },
         },
         y: {
-          ticks: { color: '#E2E8F0', font: { family: 'Fira Sans, sans-serif', size: 12 } },
+          ticks: { color: '#1E293B', font: { family: 'Plus Jakarta Sans, sans-serif', size: 12, weight: 600 } },
           grid: { display: false },
         },
       },
@@ -295,24 +289,23 @@ export default function AnalyticsView({ incidents, realtimeTick, onNotify }) {
       responsive: true,
       maintainAspectRatio: false,
       animation: { duration: animDuration },
-      cutout: '62%',
+      cutout: '64%',
       plugins: {
         legend: {
           position: 'bottom',
           labels: {
-            color: '#CBD5E1',
+            color: '#334155',
             boxWidth: 12,
-            padding: 12,
-            font: { family: 'Fira Sans, sans-serif', size: 12 },
+            padding: 14,
+            font: { family: 'Plus Jakarta Sans, sans-serif', size: 12, weight: 500 },
           },
         },
         tooltip: {
           backgroundColor: '#0F172A',
-          borderColor: '#334155',
-          borderWidth: 1,
           titleColor: '#F8FAFC',
-          bodyColor: '#CBD5E1',
+          bodyColor: '#E2E8F0',
           padding: 10,
+          cornerRadius: 10,
         },
       },
     }),
@@ -327,13 +320,15 @@ export default function AnalyticsView({ incidents, realtimeTick, onNotify }) {
   return (
     <div className="space-y-5">
       {/* Header & Time Range Filter */}
-      <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-700/80 bg-[#1B2336] p-4">
+      <div className="bento-card flex flex-wrap items-center justify-between gap-3 p-5">
         <div>
-          <h2 className="flex items-center gap-2 text-lg font-bold text-white">
-            <BarChart3 className="h-5 w-5 text-[#22C55E]" aria-hidden="true" />
+          <h2 className="flex items-center gap-2 text-lg font-extrabold text-slate-900">
+            <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-brand-50 text-brand-600">
+              <BarChart3 className="h-5 w-5" aria-hidden="true" />
+            </span>
             Thống kê & Phân tích An ninh
           </h2>
-          <p className="mt-0.5 text-xs text-slate-400">
+          <p className="mt-1 text-xs text-slate-500">
             Tổng hợp hiệu suất ứng cứu, xu hướng sự cố và đánh giá chất lượng các đơn vị theo thời gian thực.
           </p>
         </div>
@@ -342,17 +337,17 @@ export default function AnalyticsView({ incidents, realtimeTick, onNotify }) {
           <div
             role="group"
             aria-label="Lọc theo khoảng thời gian"
-            className="inline-flex rounded-lg border border-slate-700 bg-[#0F172A] p-1"
+            className="inline-flex rounded-full border border-slate-200 bg-slate-100 p-1"
           >
             {RANGE_OPTIONS.map((opt) => (
               <button
                 key={opt.id}
                 type="button"
                 onClick={() => setRange(opt.id)}
-                className={`min-h-[36px] cursor-pointer rounded-md px-3 text-xs font-semibold transition ${
+                className={`min-h-[34px] rounded-full px-3.5 text-xs font-semibold transition ${
                   range === opt.id
-                    ? 'bg-[#22C55E] text-[#0F172A]'
-                    : 'text-slate-300 hover:text-white'
+                    ? 'bg-brand-500 text-white'
+                    : 'text-slate-600 hover:text-slate-900'
                 }`}
               >
                 {opt.label}
@@ -365,7 +360,7 @@ export default function AnalyticsView({ incidents, realtimeTick, onNotify }) {
             onClick={loadAnalyticsData}
             disabled={loading}
             aria-label="Làm mới dữ liệu thống kê"
-            className="inline-flex min-h-[44px] cursor-pointer items-center gap-1.5 rounded-lg border border-slate-600 bg-[#272F42] px-3 text-xs font-medium text-slate-100 transition hover:border-slate-400 disabled:opacity-60"
+            className="inline-flex min-h-[42px] items-center gap-1.5 rounded-full border border-slate-200 bg-white px-4 text-xs font-semibold text-slate-700 hover:border-brand-300 hover:text-brand-600 disabled:opacity-60"
           >
             <RefreshCw className={`h-4 w-4 ${loading ? 'animate-spin' : ''}`} aria-hidden="true" />
             <span>Làm mới</span>
@@ -375,83 +370,91 @@ export default function AnalyticsView({ incidents, realtimeTick, onNotify }) {
 
       {/* 4 KPI Summary Cards */}
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
-        <div className="rounded-xl border border-slate-700/80 bg-[#1B2336] p-4">
-          <div className="flex items-center justify-between text-xs text-slate-400">
+        <div className="bento-card p-5">
+          <div className="flex items-center justify-between text-xs font-semibold text-slate-500">
             <span>Tổng sự cố trong kỳ</span>
-            <Activity className="h-4 w-4 text-sky-400" aria-hidden="true" />
+            <span className="flex h-8 w-8 items-center justify-center rounded-xl bg-blue-50 text-blue-600">
+              <Activity className="h-4 w-4" aria-hidden="true" />
+            </span>
           </div>
-          <div className="mt-2 font-mono text-2xl font-bold text-white">{kpis.total}</div>
-          <div className="mt-1 text-[11px] text-slate-400">
+          <div className="mt-2 font-mono text-3xl font-extrabold text-slate-900">{kpis.total}</div>
+          <div className="mt-1 text-xs text-slate-500">
             Khẩn cấp đang mở:{' '}
-            <span className="font-mono font-semibold text-red-400">{kpis.criticalOpen}</span>
+            <span className="font-mono font-bold text-rose-600">{kpis.criticalOpen}</span>
           </div>
         </div>
 
-        <div className="rounded-xl border border-slate-700/80 bg-[#1B2336] p-4">
-          <div className="flex items-center justify-between text-xs text-slate-400">
+        <div className="bento-card p-5">
+          <div className="flex items-center justify-between text-xs font-semibold text-slate-500">
             <span>Tỷ lệ đã giải quyết</span>
-            <CheckCircle2 className="h-4 w-4 text-[#22C55E]" aria-hidden="true" />
+            <span className="flex h-8 w-8 items-center justify-center rounded-xl bg-emerald-50 text-emerald-600">
+              <CheckCircle2 className="h-4 w-4" aria-hidden="true" />
+            </span>
           </div>
-          <div className="mt-2 font-mono text-2xl font-bold text-[#22C55E]">{kpis.resolveRate}%</div>
-          <div className="mt-1 text-[11px] text-slate-400">
-            Hoàn tất: <span className="font-mono font-semibold text-slate-200">{kpis.resolved}/{kpis.total}</span> sự cố
+          <div className="mt-2 font-mono text-3xl font-extrabold text-emerald-600">{kpis.resolveRate}%</div>
+          <div className="mt-1 text-xs text-slate-500">
+            Hoàn tất: <span className="font-mono font-bold text-slate-800">{kpis.resolved}/{kpis.total}</span> sự cố
           </div>
         </div>
 
-        <div className="rounded-xl border border-slate-700/80 bg-[#1B2336] p-4">
-          <div className="flex items-center justify-between text-xs text-slate-400">
+        <div className="bento-card p-5">
+          <div className="flex items-center justify-between text-xs font-semibold text-slate-500">
             <span>{kpis.avgLabel}</span>
-            <Clock className="h-4 w-4 text-amber-400" aria-hidden="true" />
+            <span className="flex h-8 w-8 items-center justify-center rounded-xl bg-amber-50 text-amber-600">
+              <Clock className="h-4 w-4" aria-hidden="true" />
+            </span>
           </div>
-          <div className="mt-2 font-mono text-2xl font-bold text-white">
+          <div className="mt-2 font-mono text-3xl font-extrabold text-slate-900">
             {kpis.avgMinutes !== null ? `${kpis.avgMinutes} phút` : '—'}
           </div>
-          <div className="mt-1 text-[11px] text-slate-400">
+          <div className="mt-1 text-xs text-slate-500">
             Tính trên các lệnh điều phối & hồ sơ đã có mốc thời gian
           </div>
         </div>
 
-        <div className="rounded-xl border border-slate-700/80 bg-[#1B2336] p-4">
-          <div className="flex items-center justify-between text-xs text-slate-400">
+        <div className="bento-card p-5">
+          <div className="flex items-center justify-between text-xs font-semibold text-slate-500">
             <span>Điểm hài lòng trung bình</span>
-            <Star className="h-4 w-4 text-amber-400" aria-hidden="true" />
+            <span className="flex h-8 w-8 items-center justify-center rounded-xl bg-amber-50 text-amber-500">
+              <Star className="h-4 w-4 fill-amber-400 text-amber-500" aria-hidden="true" />
+            </span>
           </div>
-          <div className="mt-2 font-mono text-2xl font-bold text-amber-300">
+          <div className="mt-2 font-mono text-3xl font-extrabold text-amber-600">
             {kpis.weightedRating !== null ? `${kpis.weightedRating.toFixed(1)} / 5.0` : '—'}
           </div>
-          <div className="mt-1 text-[11px] text-slate-400">
+          <div className="mt-1 text-xs text-slate-500">
             Tổng lượt đánh giá từ người dân:{' '}
-            <span className="font-mono font-semibold text-slate-200">{kpis.totalReviews}</span>
+            <span className="font-mono font-bold text-slate-800">{kpis.totalReviews}</span>
           </div>
         </div>
       </div>
 
       {/* Charts Grid */}
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
-        {/* Line chart: Daily Trend */}
-        <section className="rounded-xl border border-slate-700/80 bg-[#1B2336] p-4 lg:col-span-2">
-          <div className="mb-3 flex items-center justify-between">
-            <h3 className="flex items-center gap-2 text-sm font-semibold text-white">
-              <TrendingUp className="h-4 w-4 text-[#22C55E]" aria-hidden="true" />
+        <section className="bento-card p-5 lg:col-span-2">
+          <div className="mb-4 flex items-center justify-between">
+            <h3 className="flex items-center gap-2 text-sm font-bold text-slate-900">
+              <TrendingUp className="h-4 w-4 text-brand-500" aria-hidden="true" />
               Xu hướng sự cố theo ngày
             </h3>
-            <span className="font-mono text-[11px] text-slate-400">{kpis.total} bản ghi</span>
+            <span className="rounded-full bg-slate-100 px-2.5 py-0.5 font-mono text-[11px] font-semibold text-slate-600">
+              {kpis.total} bản ghi
+            </span>
           </div>
           <div className="h-64">
             <Line data={trendData} options={commonAxisOptions} />
           </div>
         </section>
 
-        {/* Doughnut chart: Severity / Status */}
-        <section className="rounded-xl border border-slate-700/80 bg-[#1B2336] p-4">
-          <div className="mb-3 flex items-center justify-between gap-2">
-            <h3 className="text-sm font-semibold text-white">Tỷ lệ phân bố</h3>
-            <div className="inline-flex rounded-md border border-slate-700 bg-[#0F172A] p-0.5 text-[11px]">
+        <section className="bento-card p-5">
+          <div className="mb-4 flex items-center justify-between gap-2">
+            <h3 className="text-sm font-bold text-slate-900">Tỷ lệ phân bố</h3>
+            <div className="inline-flex rounded-full border border-slate-200 bg-slate-100 p-0.5 text-[11px]">
               <button
                 type="button"
                 onClick={() => setDonutMode('severity')}
-                className={`cursor-pointer rounded px-2 py-1 font-medium transition ${
-                  donutMode === 'severity' ? 'bg-slate-700 text-white' : 'text-slate-400 hover:text-white'
+                className={`rounded-full px-2.5 py-1 font-semibold transition ${
+                  donutMode === 'severity' ? 'bg-white text-brand-600 shadow-xs' : 'text-slate-500 hover:text-slate-800'
                 }`}
               >
                 Mức độ
@@ -459,8 +462,8 @@ export default function AnalyticsView({ incidents, realtimeTick, onNotify }) {
               <button
                 type="button"
                 onClick={() => setDonutMode('status')}
-                className={`cursor-pointer rounded px-2 py-1 font-medium transition ${
-                  donutMode === 'status' ? 'bg-slate-700 text-white' : 'text-slate-400 hover:text-white'
+                className={`rounded-full px-2.5 py-1 font-semibold transition ${
+                  donutMode === 'status' ? 'bg-white text-brand-600 shadow-xs' : 'text-slate-500 hover:text-slate-800'
                 }`}
               >
                 Trạng thái
@@ -473,63 +476,65 @@ export default function AnalyticsView({ incidents, realtimeTick, onNotify }) {
         </section>
       </div>
 
-      {/* Bottom Grid: Category Bar Chart + Unit Rating Leaderboard */}
+      {/* Bottom Grid: Category Bar + Unit Leaderboard */}
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
-        <section className="rounded-xl border border-slate-700/80 bg-[#1B2336] p-4">
-          <h3 className="mb-3 text-sm font-semibold text-white">Phân bố theo loại sự cố</h3>
+        <section className="bento-card p-5">
+          <h3 className="mb-4 text-sm font-bold text-slate-900">Phân bố theo loại sự cố</h3>
           <div className="h-64">
             <Bar data={typeData} options={horizontalBarOptions} />
           </div>
         </section>
 
-        <section className="rounded-xl border border-slate-700/80 bg-[#1B2336] p-4">
-          <div className="mb-3 flex items-center justify-between">
-            <h3 className="flex items-center gap-2 text-sm font-semibold text-white">
-              <Award className="h-4 w-4 text-amber-400" aria-hidden="true" />
+        <section className="bento-card p-5">
+          <div className="mb-4 flex items-center justify-between">
+            <h3 className="flex items-center gap-2 text-sm font-bold text-slate-900">
+              <Award className="h-4 w-4 text-amber-500" aria-hidden="true" />
               Bảng xếp hạng chất lượng ứng cứu các đơn vị
             </h3>
-            <span className="font-mono text-[11px] text-slate-400">{sortedUnits.length} đơn vị</span>
+            <span className="rounded-full bg-slate-100 px-2.5 py-0.5 font-mono text-[11px] font-semibold text-slate-600">
+              {sortedUnits.length} đơn vị
+            </span>
           </div>
 
           {sortedUnits.length === 0 ? (
-            <p className="rounded-lg border border-slate-700/70 bg-[#0F172A] p-4 text-xs text-slate-400">
+            <p className="rounded-2xl border border-dashed border-slate-200 bg-slate-50 p-5 text-xs text-slate-500">
               Chưa có lượt đánh giá nào từ người dân để xếp hạng đơn vị.
             </p>
           ) : (
             <div className="overflow-x-auto">
               <table className="w-full text-left text-xs">
-                <thead className="border-b border-slate-700 text-[11px] text-slate-400 uppercase">
+                <thead className="border-b border-slate-200 text-[11px] font-semibold text-slate-500 uppercase">
                   <tr>
-                    <th className="py-2 pr-2">#</th>
-                    <th className="py-2 pr-2">Đơn vị</th>
-                    <th className="py-2 pr-2 text-right">Tổng</th>
-                    <th className="py-2 pr-2 text-right">Tốc độ</th>
-                    <th className="py-2 pr-2 text-right">Chuyên nghiệp</th>
-                    <th className="py-2 text-right">Lượt</th>
+                    <th className="py-2.5 pr-2">#</th>
+                    <th className="py-2.5 pr-2">Đơn vị</th>
+                    <th className="py-2.5 pr-2 text-right">Tổng</th>
+                    <th className="py-2.5 pr-2 text-right">Tốc độ</th>
+                    <th className="py-2.5 pr-2 text-right">Chuyên nghiệp</th>
+                    <th className="py-2.5 text-right">Lượt</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-slate-800">
+                <tbody className="divide-y divide-slate-100">
                   {sortedUnits.map((u, idx) => {
                     const ag = AGENCY_META[u.agencyType];
                     return (
-                      <tr key={u.unitId} className="hover:bg-[#272F42]/50">
-                        <td className="py-2.5 pr-2 font-mono font-bold text-slate-400">{idx + 1}</td>
-                        <td className="py-2.5 pr-2">
-                          <div className="font-semibold text-slate-100">{u.unitName}</div>
-                          <div className="text-[11px] text-slate-400">
+                      <tr key={u.unitId} className="hover:bg-slate-50">
+                        <td className="py-3 pr-2 font-mono font-bold text-slate-400">{idx + 1}</td>
+                        <td className="py-3 pr-2">
+                          <div className="font-semibold text-slate-900">{u.unitName}</div>
+                          <div className="text-[11px] text-slate-500">
                             {ag?.label || u.agencyType}
                           </div>
                         </td>
-                        <td className="py-2.5 pr-2 text-right font-mono font-bold text-amber-300">
+                        <td className="py-3 pr-2 text-right font-mono font-bold text-amber-600">
                           {Number(u.avgRating || 0).toFixed(1)}★
                         </td>
-                        <td className="py-2.5 pr-2 text-right font-mono text-slate-200">
+                        <td className="py-3 pr-2 text-right font-mono font-medium text-slate-700">
                           {Number(u.avgResponseSpeedRating || 0).toFixed(1)}
                         </td>
-                        <td className="py-2.5 pr-2 text-right font-mono text-slate-200">
+                        <td className="py-3 pr-2 text-right font-mono font-medium text-slate-700">
                           {Number(u.avgProfessionalismRating || 0).toFixed(1)}
                         </td>
-                        <td className="py-2.5 text-right font-mono text-slate-400">
+                        <td className="py-3 text-right font-mono text-slate-500">
                           {u.reviewCount}
                         </td>
                       </tr>

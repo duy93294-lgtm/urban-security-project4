@@ -47,20 +47,20 @@ cổng khác nhau và kết nối với nhau qua 3 kênh chính:
     lưu file vật lý vào thư mục `backend/uploads/` và lưu đường dẫn vào bảng
     `media_files`. Ảnh hiển thị lại qua URL `http://localhost:8080/uploads/...`.
 
-[KÊNH 3] Realtime một chiều bằng SSE (Server-Sent Events)
-  - Ngay khi mở App (`App.jsx`), Frontend mở 1 kết nối HTTP giữ mở liên tục:
-    `new EventSource('http://localhost:8080/api/events/stream')`
-  - Backend (`RealtimeEventController` + `RealtimeEventService`) lưu kết nối
-    này dưới dạng `SseEmitter` trong bộ nhớ RAM.
-  - Bất cứ khi nào có dữ liệu thay đổi (sự cố, điều phối, thông báo chạy chữ,
-    góp ý, tin nhắn chat), Service gọi `realtimeEventService.broadcast(...)`:
-    + `INCIDENT_CHANGED`
-    + `DISPATCH_CHANGED`
-    + `ANNOUNCEMENT_CHANGED`
-    + `FEEDBACK_CHANGED`
-    + `SUPPORT_CHAT_CHANGED`
-  - Tất cả trình duyệt đang mở nhận được event -> tự gọi lại API load dữ liệu
-    mới (có debounce tránh gọi dồn dập) -> UI tự cập nhật KHÔNG CẦN F5!
+[KÊNH 3] Realtime một chiều phân kênh theo tài khoản bằng SSE (Server-Sent Events)
+  - Khi mở App (`App.jsx`), Frontend mở kết nối SSE xác thực bằng JWT:
+    + Đã đăng nhập: `new EventSource('/api/events/stream?token=<jwt>')` (tự động đóng
+      kết nối cũ và mở lại khi đăng nhập/đăng xuất/chuyển tài khoản).
+    + Chưa đăng nhập: `new EventSource('/api/events/stream')` (chỉ nhận thông báo công khai).
+  - Backend (`RealtimeController` + `RealtimeEventService`) gắn mỗi `SseEmitter` với
+    `(userId, roleCode)` đã giải mã từ JWT và phân loại phát sự kiện:
+    + `broadcastPublic("ANNOUNCEMENT_CHANGED")`: phát cho mọi kết nối (kể cả chưa đăng nhập).
+    + `broadcast("INCIDENT_CHANGED" | "DISPATCH_CHANGED")`: chỉ phát cho client đã xác thực.
+    + `sendToUser(receiverId, "NOTIFICATION_CHANGED")`: chỉ phát đúng 1 kênh `userId` người nhận.
+    + `sendToUsers(participantIds, "SUPPORT_CHAT_CHANGED" | "FEEDBACK_CHANGED")`: chỉ phát
+      cho đúng những tài khoản tham gia trao đổi / quản trị liên quan.
+  - Trình duyệt nhận event -> tự gọi lại API load dữ liệu mới (debounce 250ms) ->
+    UI tự cập nhật KHÔNG CẦN F5 và KHÔNG BAO GIỜ rò rỉ thông báo chéo giữa các tài khoản!
 
 ================================================================================
 2. LUỒNG ĐĂNG NHẬP, ĐĂNG KÝ, PHÂN QUYỀN & CHỐNG IDOR
@@ -146,29 +146,31 @@ C. Luồng Xuất bảng CSV (`.csv`):
 ================================================================================
 
 --------------------------------------------------------------------------------
-4A. THÔNG BÁO CÁ NHÂN (Bảng `notifications` + `NotificationDrawer.jsx`)
+4A. THÔNG BÁO ĐỘC LẬP THEO TÀI KHOẢN (Bảng `notifications` + `NotificationsView.jsx` + `NotificationDrawer.jsx`)
 --------------------------------------------------------------------------------
-Tác dụng: Báo riêng cho từng tài khoản khi có việc liên quan tới họ (có sự cố
-mới, được phân công điều phối, sự cố thay đổi trạng thái...).
+Tác dụng: Mỗi tài khoản có hộp thư thông báo hoàn toàn độc lập theo `user_id` người nhận
+và 6 phạm vi (`PERSONAL`, `WORK`, `ADMIN`, `CHAT`, `SYSTEM`, `SYSTEM_BROADCAST`).
 
 Luồng chạy:
-  1. TẠO TỰ ĐỘNG Ở BACKEND:
-     - Khi có sự kiện nghiệp vụ (VD: Dispatcher điều phối 1 nhiệm vụ mới trong
-       `IncidentDispatchService.dispatchBatch`), Backend tự gọi
-       `NotificationService.create(...)` lưu bản ghi vào bảng `notifications`
-       với `user_id` người nhận, `incident_id`, `title`, `message`, `is_read = false`.
-  2. HIỂN THỊ CHUÔNG THÔNG BÁO Ở FRONTEND:
-     - `App.jsx` gọi `GET /api/notifications?userId=<currentUser.id>` khi tải
-       trang và mỗi khi SSE bắn `INCIDENT_CHANGED` / `DISPATCH_CHANGED`.
-     - Đếm số bản ghi có `isRead === false` để hiện chấm đỏ số lượng trên nút
-       Chuông ở thanh Topbar.
-  3. XEM, ĐÁNH DẤU ĐÃ ĐỌC & XÓA (`NotificationDrawer.jsx`):
-     - Bấm Chuông -> mở ngăn kéo bên phải (nền đặc `#111827`).
-     - Bấm 1 thông báo -> gọi `PATCH /api/notifications/{id}/read` (cập nhật
-       `is_read = true`) và nếu có `incidentId` thì mở luôn chi tiết sự cố đó.
-     - Bấm "Đọc tất cả" -> gọi `PATCH /api/notifications/read-all`.
-     - Bấm Xóa -> gọi `DELETE /api/notifications/{id}` (Backend kiểm tra đúng
-       chủ sở hữu mới cho xóa — chống IDOR).
+  1. TẠO TỰ ĐỘNG HOẶC GỬI ĐÍCH DANH Ở BACKEND:
+     - Luồng nghiệp vụ (báo cáo sự cố, xác minh, điều phối, cập nhật 7 trạng thái, đổi ca trực,
+       góp ý, chat hỗ trợ) gọi `NotificationService.create(...)` / `notifyByPermission(...)`
+       với rõ `sender_id`, `user_id` (người nhận), `category` và `target_role`.
+     - Admin / Điều phối có quyền `NOTIFICATION_MANAGE` có thể gọi `POST /api/notifications/send`
+       để gửi riêng cho 1 hoặc nhiều `recipientIds` (mỗi người tạo 1 dòng riêng có `is_read`
+       độc lập) hoặc gửi `SYSTEM_BROADCAST` (bắt buộc `confirmSystemWide = true`).
+     - Sau khi lưu DB, Backend gọi `realtimeEventService.sendToUser(receiverId, "NOTIFICATION_CHANGED")`
+       để chỉ đúng tài khoản người nhận nhận tín hiệu cập nhật.
+  2. HIỂN THỊ & LỌC Ở FRONTEND:
+     - `App.jsx` & `NotificationsView.jsx` gọi `GET /api/notifications` (KHÔNG truyền `userId`,
+       Backend tự xác định từ JWT và tự lọc các `category` được phép theo vai trò).
+     - Khi đăng xuất hoặc chuyển tài khoản: xóa sạch state thông báo + đóng SSE cũ + mở SSE mới
+       với token tài khoản mới.
+  3. XEM CHI TIẾT, ĐÁNH DẤU ĐÃ ĐỌC & XÓA (CHỐNG IDOR TUYỆT ĐỐI — RECEIVER-ONLY):
+     - Bấm 1 dòng thông báo -> mở `NotificationDetailModal` (qua React Portal) hiển thị rõ
+       người gửi, người nhận, phạm vi, mức độ, trạng thái xử lý và nội dung đầy đủ.
+     - `GET /{id}`, `PATCH /{id}/read`, `PATCH /{id}/action-status`, `DELETE /{id}` đều kiểm tra
+       `notification.user.id == principal.id()`; bất kỳ ai khác (kể cả Admin) trả về HTTP 403.
 
 --------------------------------------------------------------------------------
 4B. THÔNG BÁO LỚN CHẠY CHỮ TOÀN HỆ THỐNG (Bảng `system_announcements` + `AnnouncementBanner.jsx`)
@@ -253,37 +255,44 @@ Bước 5 — GPS thiết bị, Pick Mode & Còi báo động:
 ================================================================================
 Đây là luồng xương sống kết nối nhiều bảng SQL nhất:
 
-  [1] BÁO CÁO SỰ CỐ / BẤM SOS 1 CHẠM:
-      - Người dân/cán bộ bấm "Báo cáo sự cố" (hoặc nút đỏ SOS ở Topbar -> tự lấy
-        GPS + đặt sẵn mức CRITICAL).
-      - Gửi `POST /api/incidents` -> lưu bảng `incidents` (trạng thái `NEW`, tự
-        sinh mã `INC-YYYYMMDD-XXXX`) + ghi nhật ký `incident_logs` + bắn SSE
-        `INCIDENT_CHANGED`.
+  [1] BÁO CÁO SỰ CỐ / BẤM SOS 1 CHẠM (TÁCH BIỆT DRAFT THEO USER ID & PHIÊN LÀM VIỆC):
+      - `sessionDrafts.js` + `App.jsx` lưu nháp biểu mẫu theo đúng `userId` (`urban_sec_draft:<userId>:incident_create`):
+        nhấn "Chọn tọa độ trực tiếp trên bản đồ" hoặc "Quay lại form" không làm mất dữ liệu nhập của
+        đúng tài khoản hiện tại; khi đăng xuất chuyển tài khoản/vai trò khác, toàn bộ state phiên được
+        làm sạch (`clearSessionState`) và remount theo `key="${user.id}:${user.roleCode}"` nên không
+        bao giờ lộ nháp sang người khác và cũng không xóa mất nháp của tài khoản cũ.
+      - Gửi `POST /api/incidents` -> lưu bảng `incidents` (trạng thái `PENDING`, tự sinh mã
+        `INC-YYYYMMDD-XXXX`), tự gửi thông báo `INCIDENT_REPORT` cho Admin/Điều phối viên,
+        ghi `incident_logs` và bắn SSE `INCIDENT_CHANGED` + `NOTIFICATION_CHANGED`.
 
-  [2] TIẾP NHẬN & XÁC MINH (Admin / Dispatcher):
-      - Mở chi tiết sự cố -> bấm Xác minh (`PATCH /api/incidents/{id}/verify`)
-        chuyển sang `VERIFIED` (hoặc Từ chối -> `REJECTED` nếu tin giả).
-      - Ghi thêm 1 dòng vào `incident_logs`.
+  [2] XÁC MINH BẮT BUỘC (Admin / Điều phối viên có quyền `VERIFY_APPROVE`):
+      - Trước khi xác minh (`PENDING` / `NEEDS_INFO`): nút điều phối bị ẩn ở Frontend và
+        Backend `POST /api/dispatches` chặn cứng (HTTP 400).
+      - Admin có thể: Xác minh (`PATCH /api/incidents/{id}/verify` -> `VERIFIED`), Yêu cầu
+        bổ sung (`PATCH /api/incidents/{id}/request-info` -> `NEEDS_INFO`), hoặc Từ chối
+        (`PATCH /api/incidents/{id}/reject` -> `REJECTED`). Tự lưu `verifiedBy`, `verifiedAt`,
+        ghi `incident_logs` và gửi thông báo cho người báo cáo.
 
-  [3] ĐIỀU PHỐI ĐA LỰC LƯỢNG (Admin / Dispatcher):
-      - Chọn 1 hoặc nhiều đơn vị (Công an, PCCC, Cấp cứu) + cán bộ phụ trách +
-        chỉ thị -> gọi `POST /api/dispatches`.
-      - Lưu vào `incident_dispatches` (trạng thái `ASSIGNED`), tự đổi trạng thái
-        sự cố sang `DISPATCHED`, tự tạo thông báo trong `notifications` cho cán
-        bộ được giao, ghi `incident_logs`, bắn SSE `DISPATCH_CHANGED`.
+  [3] ĐIỀU PHỐI ĐA LỰC LƯỢNG (chỉ cho sự cố `VERIFIED` / `IN_PROGRESS` với quyền `DISPATCH_MANAGE`):
+      - Chọn 1 hoặc nhiều lực lượng (PCCC, 115, CSGT) + nhân sự + chỉ thị -> `POST /api/dispatches`.
+      - Lưu vào `incident_dispatches` (`ASSIGNED` — Chờ tiếp nhận), tự chuyển sự cố sang
+        `IN_PROGRESS`, bắn thông báo `DISPATCH_REQUEST` cho nhân sự, ghi `incident_logs` và SSE.
 
-  [4] XỬ LÝ HIỆN TRƯỜNG (Responder):
-      - Cán bộ vào tab Điều phối -> cập nhật tiến độ nhiệm vụ:
-        `ASSIGNED` -> `EN_ROUTE` (đang đến) -> `ON_SCENE` (tại hiện trường) ->
-        `COMPLETED` (hoàn thành, kèm `resultNote`) qua `PATCH /api/dispatches/{id}/status`.
-      - Upload ảnh/video bằng chứng giai đoạn `BEFORE` / `DURING` / `AFTER` qua
-        `POST /api/media/upload` (lưu `media_files` + `backend/uploads/`).
+  [4] XỬ LÝ HIỆN TRƯỜNG 7 TRẠNG THÁI (Nhân viên có quyền `TASK_ACCEPT` & `STATUS_UPDATE`):
+      - Tại `/employee/tasks`, nhân viên bấm nút chuyển tuần tự (chặn bỏ bước):
+        `ASSIGNED` (Chờ tiếp nhận) -> `ACCEPTED` (Đã tiếp nhận) -> `EN_ROUTE` (Đang di chuyển)
+        -> `ON_SCENE` (Đã đến địa điểm) -> `IN_PROGRESS` (Đang xử lý) -> `COMPLETED` (Đã hoàn thành)
+        hoặc chuyển sang `NEED_SUPPORT` (Không thể xử lý / Cần hỗ trợ — bắn cảnh báo CRITICAL về Admin).
+      - Tự ghi mốc giờ, nhật ký `incident_logs` và gửi thông báo `DISPATCH_STATUS`.
 
   [5] ĐÓNG HỒ SƠ & ĐÁNH GIÁ:
-      - Dispatcher/Admin bấm Giải quyết (`PATCH /api/incidents/{id}/resolve`) ->
-        trạng thái `RESOLVED`.
-      - Người dân/người dùng gửi đánh giá 1–5 sao (`POST /api/reviews` -> lưu
-        `incident_reviews`) hoặc xuất biên bản `.docx` / `.pdf`.
+      - Admin/Điều phối viên bấm Đóng sự cố (`PATCH /api/incidents/{id}/resolve`) -> `RESOLVED`.
+      - Người dân gửi đánh giá 1–5 sao (`POST /api/reviews`) hoặc xuất biên bản `.docx` / `.pdf`.
+
+  [6] ĐỊNH TUYẾN URL & BẢO VỆ ROUTE (`frontend/src/routes.js`):
+      - Mỗi trang có URL riêng (`/admin/roles`, `/admin/notifications`, `/employee/tasks`,
+        `/citizen/notifications`...), reload F5 không lỗi 404, Breadcrumb & `document.title`
+        đồng bộ theo URL; Route Guard tự chuyển hướng kèm banner cảnh báo khi truy cập trái quyền.
 
 ================================================================================
 7. LUỒNG CHAT HỖ TRỢ TRỰC TUYẾN (SUPPORT CHAT + SSE)

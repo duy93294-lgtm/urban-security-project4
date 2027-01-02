@@ -1,13 +1,13 @@
 ================================================================================
-URBAN SECURITY — CHI TIẾT CẤU TRÚC, TÁC DỤNG & TÍNH NĂNG CỦA 14 BẢNG SQL
+URBAN SECURITY — CHI TIẾT CẤU TRÚC, TÁC DỤNG & TÍNH NĂNG CỦA 15 BẢNG SQL
 Database: urban_security (MySQL 8, UTF-8 / utf8mb4_unicode_ci)
-Nguồn DDL: backend/src/main/resources/schema.sql
-Cập nhật: 29/12/2026
+Nguồn DDL: backend/src/main/resources/schema.sql (+ SchemaMigrationRunner.java)
+Cập nhật: 02/01/2027
 ================================================================================
 
-MỤC LỤC 14 BẢNG THEO 7 NHÓM NGHIỆP VỤ
+MỤC LỤC 15 BẢNG THEO 7 NHÓM NGHIỆP VỤ
 --------------------------------------------------------------------------------
-Nhóm 1 — Phân quyền, Đơn vị & Người dùng : roles, units, users
+Nhóm 1 — Phân quyền, Đơn vị & Người dùng : roles, role_permissions, units, users
 Nhóm 2 — Sự cố & Điều phối đa lực lượng  : incident_types, incidents,
                                            incident_dispatches, incident_logs
 Nhóm 3 — Tư liệu hiện trường             : media_files
@@ -20,22 +20,21 @@ Nhóm 7 — Chat hỗ trợ trực tuyến          : support_conversations, sup
 NHÓM 1: PHÂN QUYỀN, ĐƠN VỊ & NGƯỜI DÙNG
 ================================================================================
 
-1. BẢNG `roles` (Vai trò hệ thống)
+1. BẢNG `roles` (6 Vai trò hệ thống) & `role_permissions` (Ma trận phân quyền)
 --------------------------------------------------------------------------------
-- Tác dụng: Định nghĩa các cấp bậc phân quyền (RBAC) trong toàn hệ thống.
-  Dữ liệu mặc định gồm 5 vai trò: `user`, `admin`, `firefighter`, `medical`,
-  `traffic_police`.
+- Tác dụng: Định nghĩa 6 vai trò hệ thống (`user`, `admin`, `firefighter`, `medical`,
+  `traffic_police`, `dispatcher`) kèm mô tả, phạm vi hoạt động và bảng nối
+  `role_permissions` lưu danh sách 12 mã quyền chi tiết cho từng vai trò.
 - Cột chính & Ràng buộc:
-  + id   (TINYINT UNSIGNED PK AUTO_INCREMENT)
-  + code (VARCHAR(30) NOT NULL UNIQUE): mã quyền chuẩn để Spring Security sinh
-         authority dạng `ROLE_<CODE_UPPER>` (VD: `ROLE_ADMIN`, `ROLE_FIREFIGHTER`).
-  + name (VARCHAR(100) NOT NULL): tên hiển thị tiếng Việt.
-- Quan hệ: Được tham chiếu bởi `users.role_id`.
+  + roles: id (TINYINT UNSIGNED PK), code (UNIQUE), name, description (VARCHAR 255), scope (VARCHAR 120).
+  + role_permissions: role_id (FK -> roles.id ON DELETE CASCADE), permission_code (VARCHAR 50),
+    PRIMARY KEY (role_id, permission_code).
 - Tính năng sử dụng:
-  + Backend: `SecurityConfig`, `JwtAuthFilter` (gắn quyền vào JWT), `AuthService`
-    (gán mặc định `user` khi đăng ký), CRUD `/api/roles` (Admin).
-  + Frontend: Ẩn/hiện tab Sidebar và nút thao tác theo vai trò; CRUD trong tab
-    "Danh mục hệ thống".
+  + Backend: `JwtAuthFilter` nạp cả `ROLE_<CODE>` và `PERM_<CODE>` vào SecurityContext;
+    `SecurityConfig` kiểm tra quyền trên từng API; `GET /api/roles/permissions` &
+    `PUT /api/roles/{id}/permissions`.
+  + Frontend: Trang `/admin/roles` (`RolesPermissionsView.jsx`) quản lý 6 vai trò và
+    bật/tắt 12 quyền theo module.
 
 2. BẢNG `units` (Đơn vị / Trạm ứng cứu trực thuộc)
 --------------------------------------------------------------------------------
@@ -120,7 +119,7 @@ NHÓM 2: SỰ CỐ, ĐIỀU PHỐI ĐA LỰC LƯỢNG & NHẬT KÝ
   + verified_by      (BIGINT UNSIGNED NULL, FK -> users.id): Admin duyệt/từ chối.
   + title, description (VARCHAR(200), TEXT)
   + severity         (ENUM: 'LOW', 'MEDIUM', 'HIGH', 'CRITICAL', DEFAULT 'MEDIUM')
-  + status           (ENUM: 'PENDING', 'VERIFIED', 'IN_PROGRESS', 'RESOLVED', 'REJECTED')
+  + status           (ENUM: 'PENDING', 'NEEDS_INFO', 'VERIFIED', 'IN_PROGRESS', 'RESOLVED', 'REJECTED')
   + address          (VARCHAR(255))
   + lat, lng         (DECIMAL(10,7) NOT NULL): tọa độ hiện trường bắt buộc.
   + created_at, verified_at, resolved_at (TIMESTAMP): mốc thời gian đo hiệu suất xử lý.
@@ -147,7 +146,7 @@ NHÓM 2: SỰ CỐ, ĐIỀU PHỐI ĐA LỰC LƯỢNG & NHẬT KÝ
   + unit_id       (BIGINT UNSIGNED NULL, FK -> units.id)
   + assignee_id   (BIGINT UNSIGNED NULL, FK -> users.id): nhân sự được giao.
   + dispatched_by (BIGINT UNSIGNED NOT NULL, FK -> users.id): Admin phát lệnh.
-  + status        (ENUM: 'ASSIGNED', 'ACCEPTED', 'EN_ROUTE', 'ON_SCENE', 'COMPLETED', 'CANCELLED')
+  + status        (ENUM: 'ASSIGNED', 'ACCEPTED', 'EN_ROUTE', 'ON_SCENE', 'IN_PROGRESS', 'COMPLETED', 'NEED_SUPPORT', 'CANCELLED')
   + instruction   (TEXT): chỉ thị điều phối ban đầu.
   + result_note   (TEXT): báo cáo kết quả xử lý hiện trường.
   + assigned_at, accepted_at, arrived_at, completed_at (TIMESTAMP): 4 mốc giờ
@@ -236,25 +235,37 @@ NHÓM 4: ĐÁNH GIÁ & THÔNG BÁO
     sửa/xóa), `GET /api/reviews/stats/units` (tính điểm trung bình theo đơn vị).
   + Frontend: Tab "Đánh giá" trong Panel chi tiết sự cố.
 
-10. BẢNG `notifications` (Thông báo cá nhân theo sự kiện)
+10. BẢNG `notifications` (Thông báo đa nghiệp vụ & phân quyền độc lập theo tài khoản)
 --------------------------------------------------------------------------------
-- Tác dụng: Lưu hộp thư thông báo tự động gửi tới từng tài khoản khi có sự kiện
-  liên quan (người dân nhận tin khi sự cố được xác minh/điều phối/hoàn tất; nhân
-  sự nhận lệnh điều phối khẩn; điều hành nhận cập nhật từ hiện trường).
+- Tác dụng: Lưu hộp thư thông báo riêng biệt cho từng tài khoản (`user_id` = người nhận)
+  từ mọi luồng nghiệp vụ (báo cáo sự cố, xác minh/yêu cầu bổ sung/từ chối, lệnh điều phối,
+  cập nhật 7 trạng thái nhân viên, đổi trạng thái trực nhân sự, góp ý & phản hồi, chat hỗ trợ)
+  và thông báo chủ động gửi tới đích danh hoặc toàn hệ thống. Khi gửi nhiều người, mỗi người nhận
+  được tạo 1 dòng độc lập để trạng thái `is_read` không bao giờ ảnh hưởng lẫn nhau.
 - Cột chính & Ràng buộc:
-  + id          (BIGINT UNSIGNED PK AUTO_INCREMENT)
-  + user_id     (BIGINT UNSIGNED NOT NULL, FK -> users.id ON DELETE CASCADE)
-  + incident_id (BIGINT UNSIGNED NULL, FK -> incidents.id ON DELETE SET NULL)
-  + title       (VARCHAR(200) NOT NULL)
-  + body        (TEXT)
-  + is_read     (BOOLEAN DEFAULT FALSE)
-  + created_at  (TIMESTAMP).
-  + Index: `idx_notif_user_read (user_id, is_read)`.
+  + id            (BIGINT UNSIGNED PK AUTO_INCREMENT)
+  + user_id       (BIGINT UNSIGNED NOT NULL, FK -> users.id ON DELETE CASCADE): ID người nhận duy nhất.
+  + sender_id     (BIGINT UNSIGNED NULL, FK -> users.id ON DELETE SET NULL): ID người gửi / người tạo.
+  + incident_id   (BIGINT UNSIGNED NULL, FK -> incidents.id ON DELETE SET NULL)
+  + title         (VARCHAR(200) NOT NULL)
+  + body          (TEXT)
+  + category      (VARCHAR(30) NOT NULL DEFAULT 'PERSONAL': PERSONAL, WORK, ADMIN, CHAT, SYSTEM, SYSTEM_BROADCAST)
+  + target_role   (VARCHAR(40) NULL): mã vai trò / phạm vi áp dụng tại thời điểm gửi.
+  + type          (VARCHAR(40) NOT NULL: INCIDENT_REPORT, DISPATCH_REQUEST, DISPATCH_STATUS,
+                   VERIFICATION, STAFF_STATUS, FEEDBACK, SUPPORT_CHAT, SYSTEM)
+  + module_group  (VARCHAR(40) NOT NULL: INCIDENT, DISPATCH, VERIFICATION, STAFF, FEEDBACK, SYSTEM)
+  + priority      (VARCHAR(20) NOT NULL: LOW, MEDIUM, HIGH, CRITICAL)
+  + action_status (VARCHAR(30) NOT NULL: PENDING, IN_PROGRESS, COMPLETED, ARCHIVED)
+  + is_read       (BOOLEAN DEFAULT FALSE): trạng thái đọc độc lập của riêng `user_id`.
+  + created_at    (TIMESTAMP).
+  + Indexes: `idx_notif_user_read (user_id, is_read)`, `idx_notif_user_created (user_id, created_at)`,
+             `idx_notif_user_category (user_id, category)`.
 - Tính năng sử dụng:
-  + Backend: Tự sinh trong `IncidentService` & `IncidentDispatchService`; API
-    `/api/notifications` (chống IDOR theo JWT, đọc 1, đọc tất cả, xóa).
-  + Frontend: Chuông thông báo có badge đếm chưa đọc trên Topbar & Ngăn kéo
-    `NotificationDrawer` (bấm vào thông báo nhảy thẳng tới sự cố tương ứng).
+  + Backend: `NotificationService` (tạo đa luồng, `sendTargeted`, phân quyền Receiver-Only chặt chẽ
+    HTTP 403, lọc 6 tiêu chí + tìm kiếm, đẩy SSE đúng kênh `userId` qua `RealtimeEventService.sendToUser`).
+  + Frontend: Trang `/admin/notifications`, `/employee/notifications`, `/citizen/notifications`
+    (`NotificationsView.jsx`) hiển thị danh sách gọn + Modal chi tiết (`NotificationDetailModal`) +
+    Modal gửi thông báo đích danh/toàn hệ thống (`SendNotificationModal`) + 6 bộ lọc theo vai trò.
 
 ================================================================================
 NHÓM 5: GÓP Ý & PHẢN HỒI CHUNG

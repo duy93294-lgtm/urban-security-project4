@@ -5,6 +5,7 @@ import {
   FEEDBACK_CATEGORY_META,
   FEEDBACK_STATUS_META,
   formatTime,
+  hasPermission,
 } from '../constants';
 
 export default function FeedbacksView({ currentUser, realtimeTick, onNotify }) {
@@ -19,11 +20,23 @@ export default function FeedbacksView({ currentUser, realtimeTick, onNotify }) {
   const [rating, setRating] = useState('5');
   const [submitting, setSubmitting] = useState(false);
 
-  // Admin inline reply state
+  // Admin / privileged inline reply state
   const [replyMap, setReplyMap] = useState({});
   const [busyId, setBusyId] = useState(null);
 
-  const isAdmin = currentUser?.roleCode === 'admin';
+  const isAdmin =
+    currentUser?.roleCode === 'admin' ||
+    hasPermission(currentUser, 'NOTIFICATION_MANAGE') ||
+    hasPermission(currentUser, 'VERIFY_APPROVE');
+
+  useEffect(() => {
+    setFeedbacks([]);
+    setReplyMap({});
+    setTitle('');
+    setContent('');
+    setCategory('SUGGESTION');
+    setRating('5');
+  }, [currentUser?.id]);
 
   async function load() {
     try {
@@ -106,19 +119,19 @@ export default function FeedbacksView({ currentUser, realtimeTick, onNotify }) {
       {/* Left: Submit New Feedback Form */}
       <form
         onSubmit={handleCreate}
-        className="space-y-3 rounded-lg border border-slate-700 bg-[#1B2336] p-4 text-xs xl:col-span-4 xl:self-start"
+        className="space-y-3 rounded-lg border border-slate-200 bg-white shadow-xs p-4 text-xs xl:col-span-4 xl:self-start"
       >
         <div className="flex items-center gap-2">
-          <MessageSquarePlus className="h-4 w-4 text-[#22C55E]" aria-hidden="true" />
-          <h2 className="text-sm font-bold text-slate-100">Gửi góp ý / Phản hồi mới</h2>
+          <MessageSquarePlus className="h-4 w-4 text-brand-600" aria-hidden="true" />
+          <h2 className="text-sm font-bold text-slate-900">Gửi góp ý / Phản hồi mới</h2>
         </div>
 
         <label className="block">
-          <span className="mb-1 block text-slate-300">Phân loại</span>
+          <span className="mb-1 block text-slate-600">Phân loại</span>
           <select
             value={category}
             onChange={(e) => setCategory(e.target.value)}
-            className="h-10 w-full rounded-md border border-slate-600 bg-[#0F172A] px-2.5 text-slate-100"
+            className="h-10 w-full rounded-md border border-slate-200 bg-slate-50 px-2.5 text-slate-900"
           >
             {Object.entries(FEEDBACK_CATEGORY_META).map(([k, v]) => (
               <option key={k} value={k}>
@@ -129,35 +142,35 @@ export default function FeedbacksView({ currentUser, realtimeTick, onNotify }) {
         </label>
 
         <label className="block">
-          <span className="mb-1 block text-slate-300">Tiêu đề *</span>
+          <span className="mb-1 block text-slate-600">Tiêu đề *</span>
           <input
             required
             maxLength={200}
             value={title}
             onChange={(e) => setTitle(e.target.value)}
             placeholder="VD: Đề xuất lắp đèn chiếu sáng tuyến đường..."
-            className="h-10 w-full rounded-md border border-slate-600 bg-[#0F172A] px-3 text-slate-100"
+            className="h-10 w-full rounded-md border border-slate-200 bg-slate-50 px-3 text-slate-900"
           />
         </label>
 
         <label className="block">
-          <span className="mb-1 block text-slate-300">Nội dung chi tiết *</span>
+          <span className="mb-1 block text-slate-600">Nội dung chi tiết *</span>
           <textarea
             required
             rows={4}
             value={content}
             onChange={(e) => setContent(e.target.value)}
             placeholder="Mô tả góp ý, đề xuất hoặc phản ánh của bạn..."
-            className="w-full rounded-md border border-slate-600 bg-[#0F172A] p-2.5 text-slate-100"
+            className="w-full rounded-md border border-slate-200 bg-slate-50 p-2.5 text-slate-900"
           />
         </label>
 
         <label className="block">
-          <span className="mb-1 block text-slate-300">Mức độ hài lòng hệ thống (tùy chọn)</span>
+          <span className="mb-1 block text-slate-600">Mức độ hài lòng hệ thống (tùy chọn)</span>
           <select
             value={rating}
             onChange={(e) => setRating(e.target.value)}
-            className="h-10 w-full rounded-md border border-slate-600 bg-[#0F172A] px-2.5 text-slate-100"
+            className="h-10 w-full rounded-md border border-slate-200 bg-slate-50 px-2.5 text-slate-900"
           >
             <option value="">Không chấm sao</option>
             <option value="5">5 sao — Rất hài lòng</option>
@@ -171,7 +184,7 @@ export default function FeedbacksView({ currentUser, realtimeTick, onNotify }) {
         <button
           type="submit"
           disabled={submitting}
-          className="inline-flex h-10 w-full items-center justify-center gap-1.5 rounded-md bg-[#22C55E] font-semibold text-[#0F172A] hover:opacity-90 disabled:opacity-60"
+          className="inline-flex h-10 w-full items-center justify-center gap-1.5 rounded-md bg-brand-500 font-semibold text-white hover:opacity-90 disabled:opacity-60"
         >
           <Send className="h-3.5 w-3.5" aria-hidden="true" />
           {submitting ? 'Đang gửi...' : 'Gửi góp ý'}
@@ -180,13 +193,13 @@ export default function FeedbacksView({ currentUser, realtimeTick, onNotify }) {
 
       {/* Right: Feedbacks Inbox / History */}
       <div className="space-y-3 xl:col-span-8">
-        <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-slate-700 bg-[#1B2336] p-3">
+        <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-slate-200 bg-white shadow-xs p-3">
           <div className="flex flex-wrap gap-2">
             <select
               aria-label="Lọc loại góp ý"
               value={categoryFilter}
               onChange={(e) => setCategoryFilter(e.target.value)}
-              className="h-9 rounded-md border border-slate-600 bg-[#0F172A] px-2.5 text-xs text-slate-100"
+              className="h-9 rounded-md border border-slate-200 bg-slate-50 px-2.5 text-xs text-slate-900"
             >
               <option value="">Tất cả phân loại</option>
               {Object.entries(FEEDBACK_CATEGORY_META).map(([k, v]) => (
@@ -199,7 +212,7 @@ export default function FeedbacksView({ currentUser, realtimeTick, onNotify }) {
               aria-label="Lọc trạng thái góp ý"
               value={statusFilter}
               onChange={(e) => setStatusFilter(e.target.value)}
-              className="h-9 rounded-md border border-slate-600 bg-[#0F172A] px-2.5 text-xs text-slate-100"
+              className="h-9 rounded-md border border-slate-200 bg-slate-50 px-2.5 text-xs text-slate-900"
             >
               <option value="">Tất cả trạng thái</option>
               {Object.entries(FEEDBACK_STATUS_META).map(([k, v]) => (
@@ -209,13 +222,13 @@ export default function FeedbacksView({ currentUser, realtimeTick, onNotify }) {
               ))}
             </select>
           </div>
-          <span className="font-mono text-xs text-slate-400">
+          <span className="font-mono text-xs text-slate-500">
             {isAdmin ? 'Toàn hộp thư' : 'Góp ý của tôi'}: {feedbacks.length}
           </span>
         </div>
 
         {feedbacks.length === 0 ? (
-          <div className="rounded-lg border border-slate-700 bg-[#1B2336] p-8 text-center text-sm text-slate-400">
+          <div className="rounded-lg border border-slate-200 bg-white shadow-xs p-8 text-center text-sm text-slate-500">
             Chưa có góp ý nào phù hợp bộ lọc.
           </div>
         ) : (
@@ -231,7 +244,7 @@ export default function FeedbacksView({ currentUser, realtimeTick, onNotify }) {
               return (
                 <article
                   key={f.id}
-                  className="space-y-3 rounded-xl border border-slate-700 bg-[#1B2336] p-5 text-xs"
+                  className="space-y-3 rounded-xl border border-slate-200 bg-white shadow-xs p-5 text-xs"
                 >
                   <div className="flex flex-wrap items-start justify-between gap-2">
                     <div className="space-y-1.5">
@@ -243,15 +256,15 @@ export default function FeedbacksView({ currentUser, realtimeTick, onNotify }) {
                           {st.label}
                         </span>
                         {f.rating && (
-                          <span className="inline-flex items-center gap-0.5 font-mono text-[11px] text-amber-300">
+                          <span className="inline-flex items-center gap-0.5 font-mono text-[11px] text-amber-700">
                             <Star className="h-3.5 w-3.5 fill-amber-400 text-amber-400" aria-hidden="true" />
                             {f.rating}/5
                           </span>
                         )}
                       </div>
-                      <h3 className="text-base leading-snug font-bold text-white">{f.title}</h3>
-                      <p className="text-[11px] text-slate-400">
-                        Bởi <strong className="text-slate-200">{f.userName}</strong> ·{' '}
+                      <h3 className="text-base leading-snug font-bold text-slate-900">{f.title}</h3>
+                      <p className="text-[11px] text-slate-500">
+                        Bởi <strong className="text-slate-800">{f.userName}</strong> ·{' '}
                         <span className="font-mono">{formatTime(f.createdAt)}</span>
                       </p>
                     </div>
@@ -261,26 +274,26 @@ export default function FeedbacksView({ currentUser, realtimeTick, onNotify }) {
                       disabled={busyId === f.id}
                       onClick={() => handleDelete(f)}
                       aria-label={`Xóa góp ý ${f.title}`}
-                      className="inline-flex h-8 w-8 items-center justify-center rounded text-slate-400 hover:bg-red-500/20 hover:text-red-300"
+                      className="inline-flex h-8 w-8 items-center justify-center rounded text-slate-500 hover:bg-red-500/20 hover:text-rose-600"
                     >
                       <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
                     </button>
                   </div>
 
-                  <p className="rounded-lg bg-[#0F172A] p-3.5 text-sm leading-relaxed text-slate-100">{f.content}</p>
+                  <p className="rounded-lg bg-slate-50 p-3.5 text-sm leading-relaxed text-slate-900">{f.content}</p>
 
                   {f.adminReply && (
-                    <div className="rounded-md border border-emerald-500/35 bg-emerald-950/30 p-2.5">
-                      <div className="flex items-center justify-between text-[11px] text-emerald-300">
+                    <div className="rounded-md border border-brand-200 bg-brand-50/70 p-2.5">
+                      <div className="flex items-center justify-between text-[11px] text-brand-700">
                         <strong>Phản hồi từ {f.repliedByName || 'Trung tâm điều hành'}</strong>
                         <span className="font-mono">{formatTime(f.repliedAt)}</span>
                       </div>
-                      <p className="mt-1 text-slate-100">{f.adminReply}</p>
+                      <p className="mt-1 text-slate-900">{f.adminReply}</p>
                     </div>
                   )}
 
                   {isAdmin && (
-                    <div className="space-y-2 border-t border-slate-700/80 pt-2.5">
+                    <div className="space-y-2 border-t border-slate-200 pt-2.5">
                       <div className="flex flex-wrap gap-2">
                         <select
                           aria-label="Cập nhật trạng thái góp ý"
@@ -291,7 +304,7 @@ export default function FeedbacksView({ currentUser, realtimeTick, onNotify }) {
                               [f.id]: { ...draft, status: e.target.value },
                             }))
                           }
-                          className="h-9 rounded border border-slate-600 bg-[#0F172A] px-2.5 text-xs text-slate-100"
+                          className="h-9 rounded border border-slate-200 bg-slate-50 px-2.5 text-xs text-slate-900"
                         >
                           <option value="IN_REVIEW">Đang xem xét</option>
                           <option value="RESOLVED">Đã phản hồi</option>
@@ -306,13 +319,13 @@ export default function FeedbacksView({ currentUser, realtimeTick, onNotify }) {
                             }))
                           }
                           placeholder="Nhập phản hồi của Trung tâm điều hành..."
-                          className="h-9 min-w-[220px] flex-1 rounded border border-slate-600 bg-[#0F172A] px-2.5 text-xs text-slate-100"
+                          className="h-9 min-w-[220px] flex-1 rounded border border-slate-200 bg-slate-50 px-2.5 text-xs text-slate-900"
                         />
                         <button
                           type="button"
                           disabled={busyId === f.id}
                           onClick={() => handleReply(f)}
-                          className="h-9 rounded bg-[#22C55E] px-3 font-semibold text-[#0F172A] hover:opacity-90 disabled:opacity-50"
+                          className="h-9 rounded bg-brand-500 px-3 font-semibold text-white hover:opacity-90 disabled:opacity-50"
                         >
                           Phản hồi
                         </button>

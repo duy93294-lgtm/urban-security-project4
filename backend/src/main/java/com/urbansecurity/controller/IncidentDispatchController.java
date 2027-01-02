@@ -46,12 +46,31 @@ public class IncidentDispatchController {
                     .toList();
             return ResponseEntity.ok(ApiResponse.ok(sanitized));
         }
+        if (principal != null && !principal.isAdmin() && !principal.hasPermission("DISPATCH_MANAGE")) {
+            if (incidentId == null) {
+                if (assigneeId != null && !assigneeId.equals(principal.id())) {
+                    throw new ForbiddenException("Bạn không có quyền xem danh sách nhiệm vụ của nhân viên khác");
+                }
+                List<DispatchDto.Response> mine = dispatchService.findForResponder(principal.id(), status);
+                return ResponseEntity.ok(ApiResponse.ok(mine));
+            }
+        }
         return ResponseEntity.ok(ApiResponse.ok(dispatchService.findAll(incidentId, assigneeId, status)));
     }
 
     @GetMapping("/{id}")
-    public ResponseEntity<ApiResponse<DispatchDto.Response>> findById(@PathVariable Long id) {
-        return ResponseEntity.ok(ApiResponse.ok(dispatchService.findById(id)));
+    public ResponseEntity<ApiResponse<DispatchDto.Response>> findById(
+            @AuthenticationPrincipal UserPrincipal principal,
+            @PathVariable Long id
+    ) {
+        DispatchDto.Response d = dispatchService.findById(id);
+        if (principal != null
+                && !principal.isAdmin()
+                && !principal.hasPermission("DISPATCH_MANAGE")
+                && !dispatchService.canResponderView(d, principal.id())) {
+            throw new ForbiddenException("Bạn không có quyền xem chi tiết lệnh điều phối của nhân viên khác");
+        }
+        return ResponseEntity.ok(ApiResponse.ok(d));
     }
 
     @PostMapping
@@ -77,6 +96,14 @@ public class IncidentDispatchController {
             @Valid @RequestBody DispatchDto.UpdateStatusRequest req
     ) {
         dispatchService.assertAssigneeOrAdmin(id, principal);
+        if (principal != null && !principal.isAdmin() && !principal.hasPermission("DISPATCH_MANAGE")) {
+            if (req.status() == DispatchStatus.ACCEPTED && !principal.hasPermission("TASK_ACCEPT")) {
+                throw new ForbiddenException("Vai trò của bạn chưa được cấp quyền tiếp nhận nhiệm vụ (TASK_ACCEPT)");
+            }
+            if (req.status() != DispatchStatus.ACCEPTED && !principal.hasPermission("STATUS_UPDATE")) {
+                throw new ForbiddenException("Vai trò của bạn chưa được cấp quyền cập nhật trạng thái (STATUS_UPDATE)");
+            }
+        }
         DispatchDto.UpdateStatusRequest effective = principal != null
                 ? new DispatchDto.UpdateStatusRequest(req.status(), principal.id(), req.resultNote(), req.note()) : req;
         return ResponseEntity.ok(ApiResponse.ok("Cập nhật trạng thái điều phối thành công", dispatchService.updateStatus(id, effective)));

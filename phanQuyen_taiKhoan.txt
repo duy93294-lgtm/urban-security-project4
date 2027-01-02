@@ -1,6 +1,6 @@
 ================================================================================
 URBAN SECURITY — PHÂN QUYỀN THEO CẤP BẬC & TÀI KHOẢN MẪU
-Cập nhật: 29/12/2026
+Cập nhật: 02/01/2027
 ================================================================================
 
 1. DANH SÁCH TÀI KHOẢN MẪU & MẬT KHẨU (ĐĂNG NHẬP BẰNG EMAIL HOẶC SĐT)
@@ -111,4 +111,67 @@ STT | Vai trò (role_code)   | Họ và tên              | Email               
   + Thông báo lớn chạy đầu trang: Tạo mới/phát ngay, chọn mức độ màu (INFO/WARNING/CRITICAL),
     bật/tắt và xóa lịch sử (/api/announcements/**).
   + Lưu ý: Admin chỉ xem/quản trị đánh giá, không tự gửi đánh giá ứng cứu (POST /api/reviews -> 403).
+
+================================================================================
+3. HỆ THỐNG 6 VAI TRÒ & 12 QUYỀN HẠN CHI TIẾT (GRANULAR RBAC — BACKEND + FRONTEND)
+================================================================================
+Hệ thống kiểm tra quyền thực sự ở cả Backend (`JwtAuthFilter` gắn `PERM_<CODE>` +
+`SecurityConfig` + Service guard) và Frontend (`hasPermission` + Route Guard):
+
+12 mã quyền chuẩn chia 3 nhóm module:
+- Dữ liệu cơ bản               : DATA_VIEW, DATA_CREATE, DATA_EDIT, DATA_DELETE
+- Nghiệp vụ sự cố & điều phối  : VERIFY_APPROVE, DISPATCH_MANAGE, TASK_ACCEPT, STATUS_UPDATE
+- Quản trị & Hệ thống          : USER_MANAGE, NOTIFICATION_MANAGE, REPORT_VIEW, SYSTEM_CONFIG
+
+Cấu hình quyền mặc định của 6 vai trò hệ thống (quản trị tại `/admin/roles`):
+1) user (Người dân)                   [3/12]  : DATA_VIEW, DATA_CREATE, DATA_EDIT
+2) admin (Quản trị viên)              [12/12] : Toàn bộ 12 quyền (khóa bảo vệ SYSTEM_CONFIG & USER_MANAGE)
+3) firefighter (PCCC)                 [5/12]  : DATA_VIEW, DATA_CREATE, TASK_ACCEPT, STATUS_UPDATE, REPORT_VIEW
+4) medical (Y tế 115)                 [5/12]  : DATA_VIEW, DATA_CREATE, TASK_ACCEPT, STATUS_UPDATE, REPORT_VIEW
+5) traffic_police (CSGT)              [5/12]  : DATA_VIEW, DATA_CREATE, TASK_ACCEPT, STATUS_UPDATE, REPORT_VIEW
+6) dispatcher (Điều phối viên TT)     [8/12]  : DATA_VIEW, DATA_CREATE, DATA_EDIT, VERIFY_APPROVE,
+                                                DISPATCH_MANAGE, STATUS_UPDATE, NOTIFICATION_MANAGE, REPORT_VIEW
+
+URL phân vùng theo vai trò & Route Guard:
+- Khu vực Admin/Điều phối : `/admin`, `/admin/incidents`, `/admin/dispatch`, `/admin/notifications`,
+                            `/admin/analytics`, `/admin/feedbacks`, `/admin/chat`, `/admin/users`,
+                            `/admin/roles`, `/admin/catalog`, `/admin/profile`
+- Khu vực Nhân viên       : `/employee`, `/employee/tasks`, `/employee/notifications`,
+                            `/employee/analytics`, `/employee/feedbacks`, `/employee/profile`
+- Khu vực Người dân       : `/citizen`, `/citizen/notifications`, `/citizen/feedbacks`, `/citizen/profile`
+- Tài khoản không có quyền truy cập trực tiếp URL quản trị sẽ bị tự động chuyển hướng
+  về trang chủ vai trò kèm cảnh báo truy cập trái phép.
+
+Tách biệt phiên làm việc, dữ liệu nháp (Draft) & phạm vi API giữa tất cả vai trò:
+- Frontend (`sessionDrafts.js` + `App.jsx`):
+  + Nháp biểu mẫu gắn chặt theo `userId` (`sessionStorage` key `urban_sec_draft:<userId>:<formKey>`),
+    tuyệt đối không đọc/ghi đè nháp của tài khoản khác; không xóa nháp của tài khoản khác khi chuyển phiên.
+  + Khi đăng xuất / đăng nhập tài khoản khác: xóa toàn bộ state phiên (`incidents`, `users`, `roles`,
+    `notifications`, bộ lọc, modal) và remount cây ứng dụng theo `key="${user.id}:${user.roleCode}"`.
+  + Form Thông báo lớn (`AnnouncementManagerModal`), Chat hỗ trợ (`SupportChatWidget`), Góp ý
+    (`FeedbacksView`) luôn khởi tạo rỗng theo đúng phiên đăng nhập.
+- Backend API (HTTP 403 thực tế):
+  + `GET/POST/PUT /api/incidents`: bắt buộc `PERM_DATA_VIEW` / `PERM_DATA_CREATE` / `PERM_DATA_EDIT`;
+    Người dân gửi `POST /api/incidents` luôn bị ép `source = USER_REPORT` (không thể giả mạo `HOTLINE_CALL`/`ADMIN_MANUAL`);
+    `GET /api/incidents/{id}/logs` cho Người dân tự ẩn tên cán bộ hiện trường và dịch mã hành động sang tiếng Việt.
+  + `GET /api/users`: Người dân bị chặn HTTP 403; Nhân viên hiện trường không có quyền quản trị chỉ nhận danh sách nhân sự tác chiến (đã lọc bỏ PII tài khoản Người dân).
+  + `PATCH /api/users/me/duty`: chỉ cho phép Admin, Điều phối và Lực lượng hiện trường; Người dân gọi bị chặn HTTP 403.
+  + `GET /api/dispatches` & `GET /api/dispatches/{id}`: nhân viên không có `DISPATCH_MANAGE` xem được
+    nhiệm vụ giao trực tiếp cho mình và nhiệm vụ gán theo đơn vị của mình chưa có người nhận (có thể bấm Tiếp nhận để tự nhận việc);
+    gọi `assigneeId` hoặc `id` của nhân sự/đơn vị khác trả về HTTP 403.
+  + `GET /api/notifications`, `GET /api/notifications/{id}`, `PATCH /api/notifications/**`,
+    `DELETE /api/notifications/{id}`: kiểm tra sở hữu tuyệt đối theo `userId` trong JWT (Receiver-Only).
+    Mọi tài khoản (kể cả Admin) truyền `userId` khác hoặc truy cập/đọc/xóa thông báo cá nhân của
+    tài khoản khác đều bị chặn HTTP 403; đồng thời danh sách tự lọc theo `NotificationCategory`
+    hợp lệ của vai trò (`user`: PERSONAL/CHAT/SYSTEM/SYSTEM_BROADCAST; nhân viên: thêm WORK;
+    quản trị: đủ 6 phạm vi gồm ADMIN).
+  + `POST /api/notifications/send`: chỉ vai trò có quyền `PERM_NOTIFICATION_MANAGE` được gửi;
+    chặn gửi `ADMIN` tới tài khoản không có quyền quản trị (HTTP 400) và chặn gửi `WORK` tới
+    tài khoản Người dân (HTTP 400); `SYSTEM_BROADCAST` bắt buộc xác nhận `confirmSystemWide=true`
+    (HTTP 400 nếu thiếu); mỗi người nhận tạo 1 bản ghi riêng có `isRead` độc lập.
+  + Realtime SSE (`GET /api/events/stream?token=<jwt>`): phân tách kênh theo từng `userId`;
+    `NOTIFICATION_CHANGED` chỉ phát tới đúng người nhận, `SUPPORT_CHAT_CHANGED`/`FEEDBACK_CHANGED`
+    chỉ phát tới các bên tham gia; kết nối không có JWT chỉ nhận `ANNOUNCEMENT_CHANGED` công khai.
+  + `GET /api/roles` yêu cầu `PERM_USER_MANAGE` hoặc `PERM_SYSTEM_CONFIG`; `GET /api/reviews/stats/units`
+    yêu cầu `PERM_REPORT_VIEW` (Người dân bị chặn HTTP 403).
 ================================================================================

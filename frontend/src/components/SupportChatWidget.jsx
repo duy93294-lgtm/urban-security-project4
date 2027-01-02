@@ -29,6 +29,14 @@ export default function SupportChatWidget({ currentUser, chatTick, onNotify }) {
   }
 
   useEffect(() => {
+    setConversation(null);
+    setMessages([]);
+    setUnreadCount(0);
+    setText('');
+    setOpen(false);
+  }, [currentUser?.id]);
+
+  useEffect(() => {
     syncSummary();
   }, [currentUser?.id, chatTick, open]);
 
@@ -64,24 +72,24 @@ export default function SupportChatWidget({ currentUser, chatTick, onNotify }) {
         <div
           role="dialog"
           aria-label="Chat hỗ trợ trực tuyến"
-          className="flex h-[480px] w-[350px] max-w-[calc(100vw-2rem)] flex-col overflow-hidden rounded-2xl border border-slate-600 bg-[#111827] shadow-2xl"
+          className="flex h-[480px] w-[350px] max-w-[calc(100vw-2rem)] flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-2xl"
         >
           {/* Header */}
-          <div className="flex items-center justify-between border-b border-slate-700 bg-[#1B2336] px-4 py-3">
+          <div className="flex items-center justify-between border-b border-slate-200 bg-white shadow-xs px-4 py-3">
             <div className="flex items-center gap-2.5">
-              <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-[#22C55E]/20 text-[#4ADE80]">
+              <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-brand-500/20 text-brand-700">
                 <Headphones className="h-4 w-4" aria-hidden="true" />
               </span>
               <div>
-                <h2 className="text-sm font-bold text-white">Hỗ trợ trực tuyến</h2>
-                <p className="text-[11px] text-emerald-400">● Trung tâm điều hành 24/7</p>
+                <h2 className="text-sm font-bold text-slate-900">Hỗ trợ trực tuyến</h2>
+                <p className="text-[11px] text-emerald-600">● Trung tâm điều hành 24/7</p>
               </div>
             </div>
             <button
               type="button"
               onClick={() => setOpen(false)}
               aria-label="Thu gọn khung chat"
-              className="inline-flex h-8 w-8 items-center justify-center rounded-md text-slate-400 hover:bg-slate-700 hover:text-white"
+              className="inline-flex h-8 w-8 items-center justify-center rounded-md text-slate-500 hover:bg-slate-200 hover:text-slate-900"
             >
               <X className="h-4 w-4" aria-hidden="true" />
             </button>
@@ -90,7 +98,7 @@ export default function SupportChatWidget({ currentUser, chatTick, onNotify }) {
           {/* Messages */}
           <div className="flex-1 space-y-2.5 overflow-y-auto p-3.5 text-xs">
             {messages.length === 0 ? (
-              <div className="rounded-lg border border-slate-700/80 bg-[#0B1220] p-3 text-slate-300">
+              <div className="rounded-xl border border-slate-200 bg-slate-50 p-3 text-slate-600">
                 Xin chào <strong>{currentUser?.fullName}</strong>! Nhắn tin tại đây để kết nối trực tiếp với Trung tâm Chỉ huy An ninh.
               </div>
             ) : (
@@ -98,14 +106,14 @@ export default function SupportChatWidget({ currentUser, chatTick, onNotify }) {
                 const isMine = m.senderId === currentUser?.id;
                 return (
                   <div key={m.id} className={`flex flex-col ${isMine ? 'items-end' : 'items-start'}`}>
-                    <span className="mb-0.5 text-[10px] text-slate-400">
+                    <span className="mb-0.5 text-[10px] text-slate-500">
                       {isMine ? 'Bạn' : m.senderName} · {formatTime(m.createdAt)}
                     </span>
                     <div
                       className={`max-w-[85%] rounded-xl px-3 py-2 text-sm leading-relaxed ${
                         isMine
-                          ? 'bg-[#22C55E] font-medium text-[#0F172A]'
-                          : 'border border-slate-700 bg-[#1B2336] text-slate-100'
+                          ? 'bg-brand-500 font-medium text-white'
+                          : 'border border-slate-200 bg-white shadow-xs text-slate-900'
                       }`}
                     >
                       {m.content}
@@ -118,7 +126,7 @@ export default function SupportChatWidget({ currentUser, chatTick, onNotify }) {
           </div>
 
           {/* Input */}
-          <form onSubmit={handleSend} className="flex items-center gap-2 border-t border-slate-700 bg-[#0B1220] p-2.5">
+          <form onSubmit={handleSend} className="flex items-center gap-2 border-t border-slate-200 bg-slate-50 p-2.5">
             <input
               value={text}
               onChange={(e) => setText(e.target.value)}
@@ -128,13 +136,13 @@ export default function SupportChatWidget({ currentUser, chatTick, onNotify }) {
                   : 'Nhập tin nhắn hỗ trợ...'
               }
               aria-label="Nhập tin nhắn hỗ trợ"
-              className="h-10 flex-1 rounded-lg border border-slate-600 bg-[#111827] px-3 text-xs text-slate-100 placeholder:text-slate-400"
+              className="h-10 flex-1 rounded-lg border border-slate-200 bg-white px-3 text-xs text-slate-900 placeholder:text-slate-500"
             />
             <button
               type="submit"
               disabled={sending || !text.trim()}
               aria-label="Gửi tin nhắn"
-              className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-[#22C55E] text-[#0F172A] hover:opacity-90 disabled:opacity-50"
+              className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-brand-500 text-white hover:opacity-90 disabled:opacity-50"
             >
               <Send className="h-4 w-4" aria-hidden="true" />
             </button>
@@ -145,7 +153,7 @@ export default function SupportChatWidget({ currentUser, chatTick, onNotify }) {
           type="button"
           onClick={() => setOpen(true)}
           aria-label={`Mở chat hỗ trợ (${unreadCount} tin chưa đọc)`}
-          className="relative inline-flex h-13 items-center gap-2 rounded-full bg-[#22C55E] px-4 text-xs font-bold text-[#0F172A] shadow-[0_10px_30px_-6px_rgba(34,197,94,0.75)] transition hover:scale-105"
+          className="relative inline-flex h-13 items-center gap-2 rounded-full bg-brand-500 px-4 text-xs font-bold text-white shadow-[0_10px_30px_-6px_rgba(99,102,241,0.75)] transition hover:scale-105"
         >
           <Headphones className="h-5 w-5" aria-hidden="true" />
           <span>Hỗ trợ</span>

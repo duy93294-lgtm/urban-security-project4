@@ -5,7 +5,16 @@ USE urban_security;
 CREATE TABLE IF NOT EXISTS roles (
     id TINYINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
     code VARCHAR(30) NOT NULL UNIQUE,
-    name VARCHAR(100) NOT NULL
+    name VARCHAR(100) NOT NULL,
+    description VARCHAR(255),
+    scope VARCHAR(120)
+);
+
+CREATE TABLE IF NOT EXISTS role_permissions (
+    role_id TINYINT UNSIGNED NOT NULL,
+    permission_code VARCHAR(50) NOT NULL,
+    PRIMARY KEY (role_id, permission_code),
+    FOREIGN KEY (role_id) REFERENCES roles(id) ON DELETE CASCADE
 );
 
 CREATE TABLE IF NOT EXISTS units (
@@ -57,7 +66,7 @@ CREATE TABLE IF NOT EXISTS incidents (
     title VARCHAR(200) NOT NULL,
     description TEXT,
     severity ENUM('LOW', 'MEDIUM', 'HIGH', 'CRITICAL') NOT NULL DEFAULT 'MEDIUM',
-    status ENUM('PENDING', 'VERIFIED', 'IN_PROGRESS', 'RESOLVED', 'REJECTED') NOT NULL DEFAULT 'PENDING',
+    status ENUM('PENDING', 'NEEDS_INFO', 'VERIFIED', 'IN_PROGRESS', 'RESOLVED', 'REJECTED') NOT NULL DEFAULT 'PENDING',
     address VARCHAR(255),
     lat DECIMAL(10, 7) NOT NULL,
     lng DECIMAL(10, 7) NOT NULL,
@@ -78,7 +87,7 @@ CREATE TABLE IF NOT EXISTS incident_dispatches (
     unit_id BIGINT UNSIGNED NULL,
     assignee_id BIGINT UNSIGNED NULL,
     dispatched_by BIGINT UNSIGNED NOT NULL,
-    status ENUM('ASSIGNED', 'ACCEPTED', 'EN_ROUTE', 'ON_SCENE', 'COMPLETED', 'CANCELLED') DEFAULT 'ASSIGNED',
+    status ENUM('ASSIGNED', 'ACCEPTED', 'EN_ROUTE', 'ON_SCENE', 'IN_PROGRESS', 'COMPLETED', 'NEED_SUPPORT', 'CANCELLED') DEFAULT 'ASSIGNED',
     instruction TEXT,
     result_note TEXT,
     assigned_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
@@ -144,14 +153,24 @@ CREATE TABLE IF NOT EXISTS incident_reviews (
 CREATE TABLE IF NOT EXISTS notifications (
     id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
     user_id BIGINT UNSIGNED NOT NULL,
+    sender_id BIGINT UNSIGNED NULL,
     incident_id BIGINT UNSIGNED NULL,
     title VARCHAR(200) NOT NULL,
     body TEXT,
+    type VARCHAR(40) NOT NULL DEFAULT 'SYSTEM',
+    category VARCHAR(30) NOT NULL DEFAULT 'PERSONAL',
+    target_role VARCHAR(40) NULL,
+    module_group VARCHAR(40) NOT NULL DEFAULT 'SYSTEM',
+    priority VARCHAR(20) NOT NULL DEFAULT 'MEDIUM',
+    action_status VARCHAR(30) NOT NULL DEFAULT 'PENDING',
     is_read BOOLEAN DEFAULT FALSE,
     created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
     FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE,
+    FOREIGN KEY (sender_id) REFERENCES users(id) ON DELETE SET NULL,
     FOREIGN KEY (incident_id) REFERENCES incidents(id) ON DELETE SET NULL,
-    INDEX idx_notif_user_read (user_id, is_read)
+    INDEX idx_notif_user_read (user_id, is_read),
+    INDEX idx_notif_user_created (user_id, created_at),
+    INDEX idx_notif_type_prio (type, priority)
 );
 
 -- 5. GENERAL FEEDBACKS & SUGGESTIONS

@@ -1,16 +1,18 @@
 ================================================================================
 URBAN SECURITY — TỔNG HỢP TOÀN BỘ TÍNH NĂNG CỦA DỰ ÁN
-Cập nhật: 28/12/2026
+Cập nhật: 02/01/2027
 ================================================================================
 
 1. TỔNG QUAN & KIẾN TRÚC CÔNG NGHỆ
 --------------------------------------------------------------------------------
 - Mục tiêu: Nền tảng quản lý an ninh đô thị và điều phối ứng cứu khẩn cấp đa lực
-  lượng (PCCC & CNCH, Y tế 115, CSGT, Trung tâm chỉ huy).
+  lượng (PCCC & CNCH, Y tế 115, CSGT, Điều phối viên, Trung tâm chỉ huy).
 - Backend (thư mục backend/):
   + Java 17, Spring Boot 3.3.5, Spring Data JPA (Hibernate), Spring Validation.
-  + Spring Security + BCrypt + JWT (jjwt 0.12.6), phân quyền RBAC theo 5 vai trò.
-  + MySQL 8 (database: urban_security, 11 bảng), H2 in-memory cho bộ test.
+  + Spring Security + BCrypt + JWT (jjwt 0.12.6), phân quyền RBAC chi tiết theo
+    6 vai trò hệ thống & 12 quyền hạn (`PERM_*` + `ROLE_*`) kiểm tra cả Backend & Frontend.
+  + MySQL 8 (database: urban_security, 15 bảng gồm `role_permissions`), H2 in-memory cho bộ test.
+  + Migration an toàn không mất dữ liệu (`SchemaMigrationRunner`) tự nâng cấp DB cũ khi khởi động.
   + Springdoc OpenAPI / Swagger UI (/swagger-ui.html) có nút Authorize Bearer JWT.
   + Maven Wrapper (mvnw / mvnw.cmd).
 - Frontend (thư mục frontend/):
@@ -57,25 +59,34 @@ Cập nhật: 28/12/2026
   kiểm tra quyền sở hữu (HTTP 403) khi sửa/xóa sự cố, đánh giá, media, thông báo,
   góp ý và khi cập nhật trạng thái lệnh điều phối.
 
-3.2. Quản lý Sự cố & Nhật ký (Incidents - /api/incidents)
+3.2. Quản lý Sự cố, Xác minh bắt buộc & Nhật ký (Incidents - /api/incidents)
 - CRUD đầy đủ + lọc theo status và severity.
-- Tự sinh mã sự cố dạng INC-YYYYMMDD-NNNN.
-- Vòng đời trạng thái có kiểm soát:
-  + PATCH /{id}/verify  : Xác minh sự cố (PENDING -> VERIFIED).
-  + PATCH /{id}/reject  : Từ chối báo cáo sai/trùng (PENDING/VERIFIED -> REJECTED).
-  + PATCH /{id}/resolve : Đóng hồ sơ hoàn tất (VERIFIED/IN_PROGRESS -> RESOLVED).
+- Tự sinh mã sự cố dạng INC-YYYYMMDD-NNNN; tự động bắn thông báo sự cố mới cho Admin/Điều phối viên.
+- Vòng đời trạng thái có kiểm soát (chặn điều phối khi chưa xác minh):
+  + PATCH /{id}/verify       : Xác minh sự cố (PENDING/NEEDS_INFO -> VERIFIED), lưu người & giờ xác minh.
+  + PATCH /{id}/request-info : Yêu cầu người báo bổ sung thông tin (PENDING/NEEDS_INFO -> NEEDS_INFO).
+  + PATCH /{id}/reject       : Từ chối báo cáo sai/trùng (PENDING/NEEDS_INFO/VERIFIED -> REJECTED).
+  + PATCH /{id}/resolve      : Đóng hồ sơ hoàn tất (VERIFIED/IN_PROGRESS -> RESOLVED).
 - Tự động ghi nhật ký (GET /{id}/logs) và gửi thông báo cho người báo cáo.
 - Xóa sự cố tự dọn sạch toàn bộ bản ghi liên quan (dispatches, logs, media,
   reviews, notifications) và file vật lý trong uploads/.
 
-3.3. Điều phối đa lực lượng (Incident Dispatches - /api/dispatches)
-- Lọc theo incidentId, assigneeId hoặc status.
-- POST /api/dispatches: Điều phối đồng thời nhiều lực lượng theo batch; tự chuyển
-  sự cố sang IN_PROGRESS, ghi log và bắn thông báo tới nhân sự được giao.
-- State machine chuyển trạng thái chặt chẽ (PATCH /{id}/status):
-  ASSIGNED -> ACCEPTED -> EN_ROUTE -> ON_SCENE -> COMPLETED (hoặc CANCELLED).
-  Chặn chuyển nhảy cóc/ngược chiều (HTTP 400); tự lưu mốc giờ acceptedAt,
-  arrivedAt, completedAt; tự ghi log và báo về người dân + điều hành viên.
+3.3. Điều phối đa lực lượng & Quy trình 7 trạng thái nhân viên (Incident Dispatches - /api/dispatches)
+- Lọc theo incidentId, assigneeId hoặc status; nhân viên thấy cả lệnh giao đích danh và lệnh giao
+  theo đơn vị mình chưa có người nhận (khi bấm Tiếp nhận tự động gán `assignee = actor`).
+- POST /api/dispatches: Bắt buộc sự cố phải ở trạng thái VERIFIED hoặc IN_PROGRESS
+  (chặn tuyệt đối PENDING / NEEDS_INFO -> HTTP 400); tự chuyển VERIFIED -> IN_PROGRESS,
+  ghi log và bắn thông báo đầy đủ:
+  + Nếu gán đích danh: gửi thông báo `WORK` tới đúng nhân sự được phân công.
+  + Nếu gán theo đơn vị (`assigneeId = null`): gửi thông báo `WORK` tới toàn bộ nhân sự đang hoạt động trong đơn vị đó.
+  + Luôn gửi thông báo `PERSONAL` tới người báo cáo (không lộ tên/PII cán bộ hay enum kỹ thuật).
+- PUT /api/dispatches/{id}: khi đổi hoặc gán mới người phụ trách sẽ tự động bắn thông báo `WORK` tới nhân sự mới.
+- State machine chuyển trạng thái chặt chẽ 7 bước (PATCH /{id}/status):
+  1. ASSIGNED (Chờ tiếp nhận) -> 2. ACCEPTED (Đã tiếp nhận) -> 3. EN_ROUTE (Đang di chuyển)
+  -> 4. ON_SCENE (Đã đến địa điểm) -> 5. IN_PROGRESS (Đang xử lý) -> 6. COMPLETED (Đã hoàn thành)
+  + 7. NEED_SUPPORT (Không thể xử lý / Cần hỗ trợ — bắn cảnh báo CRITICAL về Admin) & CANCELLED.
+  Chặn bỏ qua bước (HTTP 400); tự lưu mốc giờ acceptedAt, arrivedAt, completedAt, lịch sử log
+  và gửi thông báo tới Admin, người báo cáo (đã ẩn PII cán bộ) và nhân sự phụ trách (nếu Admin cập nhật/hủy lệnh).
 
 3.4. Media hiện trường (Media Files - /api/media)
 - Upload ảnh/video multipart (tối đa 50MB, kiểm tra phần mở rộng hợp lệ) theo
@@ -89,19 +100,33 @@ Cập nhật: 28/12/2026
 - GET /api/reviews/stats/units: Thống kê điểm trung bình (tổng, tốc độ, chuyên
   nghiệp) theo từng đơn vị.
 
-3.6. Thông báo (Notifications - /api/notifications)
-- Lấy danh sách theo userId (lọc theo isRead).
-- Đánh dấu đã đọc 1 thông báo (PATCH /{id}/read), đọc tất cả (PATCH /read-all),
-  và xóa thông báo (DELETE /{id}).
+3.6. Hệ thống Thông báo đa nghiệp vụ & Phân quyền độc lập theo tài khoản (Notifications - /api/notifications)
+- Tách biệt 6 phạm vi thông báo (`NotificationCategory`):
+  + `PERSONAL` (Cá nhân — chỉ tài khoản chỉ định nhận)
+  + `WORK` (Công việc — chỉ nhân sự được phân công / có trách nhiệm nhận)
+  + `ADMIN` (Quản trị — chỉ tài khoản có quyền quản trị nhận; chặn gửi cho người dân/nhân viên -> HTTP 400)
+  + `CHAT` (Trao đổi — chỉ các bên tham gia phiên chat hỗ trợ nhận)
+  + `SYSTEM` (Hệ thống — chỉ các tài khoản trong phạm vi áp dụng nhận)
+  + `SYSTEM_BROADCAST` (Toàn hệ thống — chỉ Admin/Điều phối có `NOTIFICATION_MANAGE` chủ động xác nhận `confirmSystemWide=true`)
+- Phân quyền sở hữu tuyệt đối theo `user_id` từ JWT (Receiver-Only):
+  + `GET /api/notifications`: lấy người nhận từ JWT, tự lọc theo nhóm `category` hợp lệ của vai trò; truyền `userId` khác trả về HTTP 403 (kể cả Admin).
+  + `GET /api/notifications/{id}`, `PATCH /{id}/read`, `PATCH /{id}/action-status`, `DELETE /{id}`: chỉ đúng người nhận (`receiver`) mới được thao tác; mọi tài khoản khác (kể cả Admin) bị chặn HTTP 403.
+  + `POST /api/notifications/send` (yêu cầu `PERM_NOTIFICATION_MANAGE`): gửi riêng cho 1 hoặc nhiều tài khoản (mỗi người nhận 1 bản ghi độc lập, trạng thái `isRead` tách biệt hoàn toàn) hoặc gửi `SYSTEM_BROADCAST` có xác nhận.
+- Tự động tạo thông báo từ mọi luồng nghiệp vụ: báo cáo sự cố mới (`ADMIN`), xác minh/yêu cầu bổ sung/từ chối (`PERSONAL`), lệnh điều phối (`WORK`), cập nhật 7 trạng thái nhân viên (`PERSONAL`/`ADMIN`), đổi trạng thái trực nhân sự (`ADMIN`), góp ý & phản hồi (`ADMIN`/`PERSONAL`), và tin nhắn chat hỗ trợ (`CHAT`).
+- Đẩy realtime theo kênh cá nhân qua SSE xác thực JWT (`/api/events/stream?token=<jwt>`): `NOTIFICATION_CHANGED` chỉ đẩy đúng tới kênh `userId` của người nhận; `SUPPORT_CHAT_CHANGED` & `FEEDBACK_CHANGED` chỉ đẩy tới các bên liên quan; kênh chưa đăng nhập chỉ nhận `ANNOUNCEMENT_CHANGED` công khai.
+- Hỗ trợ tìm kiếm từ khóa + 6 bộ lọc: phạm vi (`category`, tự ẩn nhóm không thuộc vai trò), loại (`type`), trạng thái đọc (`isRead`), thời gian (`days`), mức độ ưu tiên (`priority`) và trạng thái xử lý (`actionStatus`).
 
-3.7. Quản trị Đơn vị, Nhân sự, Loại sự cố & Vai trò
-- /api/units          : CRUD đơn vị, lọc theo agencyType.
-- /api/users          : CRUD người dùng/nhân sự (hash BCrypt), lọc theo roleId,
-                        roleCode, dutyStatus.
-- PATCH /api/users/me/duty : Nhân sự tự cập nhật trạng thái trực (AVAILABLE /
-                        BUSY / OFFLINE) và tọa độ GPS hiện tại.
-- /api/incident-types : CRUD loại sự cố + cấu hình defaultAgencies.
-- /api/roles          : CRUD vai trò hệ thống.
+3.7. Quản trị Đơn vị, Nhân sự, Loại sự cố & Ma trận Vai trò/Phân quyền
+- /api/units             : CRUD đơn vị, lọc theo agencyType.
+- /api/users             : CRUD người dùng/nhân sự (hash BCrypt), lọc theo roleId,
+                           roleCode, dutyStatus.
+- PATCH /api/users/me/duty : Nhân sự tự cập nhật trạng thái trực (AVAILABLE / BUSY / OFFLINE)
+                           và tọa độ GPS hiện tại (tự gửi thông báo STAFF_STATUS về Admin).
+- /api/incident-types    : CRUD loại sự cố + cấu hình defaultAgencies.
+- /api/roles             : Quản lý 6 vai trò hệ thống (mô tả, phạm vi, danh sách quyền);
+                           GET /api/roles/permissions (danh mục 12 quyền),
+                           PUT /api/roles/{id}/permissions (cập nhật quyền + chống tự nâng quyền
+                           và chống khóa Admin).
 
 3.8. Góp ý & Phản hồi chung (Feedbacks - /api/feedbacks)
 - GET /api/feedbacks (lọc category, status): Admin xem toàn bộ hộp thư;
@@ -174,9 +199,29 @@ Cập nhật: 28/12/2026
 - Danh mục hệ thống (CatalogView): CRUD loại sự cố (tích chọn default_agencies)
   và CRUD vai trò hệ thống.
 
-4.8. Ngăn kéo Thông báo (NotificationDrawer)
-- Chuông thông báo có badge đếm số chưa đọc; hỗ trợ đánh dấu đọc 1 mục, đọc tất
-  cả, xóa thông báo và nhấp vào thông báo để mở thẳng sự cố tương ứng.
+4.8. Trung tâm Thông báo (NotificationsView + NotificationDrawer + Detail Modal)
+- Danh sách mặc định hiển thị gọn gàng theo tiêu đề (Title) + nhãn phân loại/trạng thái;
+  nhấp vào bất kỳ thông báo nào mở cửa sổ Modal lớn hiển thị đầy đủ tiêu đề, nội dung,
+  người gửi, vai trò, thời gian, trạng thái đọc, mức ưu tiên, trạng thái xử lý (có nút
+  cập nhật trực tiếp) và liên kết mở nhanh sự cố liên quan.
+- Hỗ trợ ô tìm kiếm + 5 bộ lọc (loại, đã đọc/chưa đọc, thời gian, mức ưu tiên, trạng thái xử lý).
+
+4.8b. Quản lý 6 Vai trò & Ma trận 12 Quyền hạn (RolesPermissionsView - /admin/roles)
+- Hiển thị đủ 6 vai trò hệ thống kèm mô tả, phạm vi và số lượng quyền đang cấp (X/12).
+- Bật/tắt 12 quyền hạn theo 3 nhóm module chức năng, lưu đồng bộ xuống Backend & DB.
+
+4.8c. Định tuyến URL theo vai trò, Route Guard & Giữ dữ liệu Form tọa độ
+- URL riêng rõ ràng theo khu vực vai trò: `/admin`, `/admin/incidents`, `/admin/dispatch`,
+  `/admin/notifications`, `/admin/analytics`, `/admin/feedbacks`, `/admin/chat`, `/admin/users`,
+  `/admin/roles`, `/admin/catalog`, `/admin/profile`; `/employee`, `/employee/tasks`,
+  `/employee/notifications`, `/employee/analytics`, `/employee/feedbacks`, `/employee/profile`;
+  `/citizen`, `/citizen/notifications`, `/citizen/feedbacks`, `/citizen/profile`; `/login`.
+- Hỗ trợ reload F5 / nhập trực tiếp URL không lỗi 404; đồng bộ Breadcrumb & tiêu đề trang;
+  Route Guard tự chặn và chuyển hướng kèm banner cảnh báo khi tài khoản truy cập trái quyền.
+- Form Báo cáo sự cố (`CreateIncidentModal`) lưu draft tách biệt theo `userId` (`sessionDrafts.js`):
+  chuyển sang bản đồ chọn tọa độ hoặc bấm "Quay lại form" giữ nguyên 100% dữ liệu của đúng tài khoản đó;
+  khi đăng xuất & chuyển sang tài khoản/vai trò khác, toàn bộ state phiên và modal được làm mới hoàn toàn
+  (`key="${user.id}:${user.roleCode}"`), đảm bảo form luôn trống và không lộ nháp giữa các tài khoản.
 
 4.9. Góp ý & Phản hồi (FeedbacksView)
 - Mục riêng trên Sidebar cho mọi tài khoản: form gửi góp ý mới (phân loại, tiêu
@@ -196,8 +241,37 @@ Cập nhật: 28/12/2026
 - Dành cho mọi tài khoản (truy cập qua Sidebar hoặc bấm thẳng vào tên tài khoản trên Topbar).
 - Hiển thị thẻ định danh (ảnh đại diện / chữ cái viết tắt, vai trò, đơn vị, trạng thái, ngày tham gia,
   thống kê nhanh số sự cố đã báo & thông báo mới) và thanh đổi Trạng thái trực / GPS cho lực lượng & Admin.
-- Tự cập nhật thông tin cá nhân (PATCH /api/users/me/profile: họ tên, SĐT, email, avatarUrl — chống trùng).
+- Tự động cập nhật thông tin cá nhân (PATCH /api/users/me/profile: họ tên, SĐT, email, avatarUrl — chống trùng).
 - Tự đổi mật khẩu bảo mật (PATCH /api/users/me/password: kiểm tra mật khẩu cũ + mã hóa BCrypt).
+
+4.12. Trải nghiệm UI/UX Chủ đề Tết ("Xuân Hoàng Kim 2027") + Hoạt ảnh chuyển trang & Auth
+- Bảng màu Tết hiện đại cao cấp: nền lụa ngà ấm (`#FFFBF7` -> `#FDF2E9`), nút & điểm nhấn
+  Đỏ Son -> Cam Hoàng Kim (`#DC2626` -> `#EA580C` -> `#D97706`), viền ánh vàng tinh tế giữ
+  độ tương phản cao cho bảng biểu, biểu đồ và bản đồ; dải ruy-băng vàng đỏ chạy mượt đỉnh trang.
+- Trang trí Tết SVG nhẹ (`TetDecorations.jsx`): hoa mai vàng & hoa đào rơi nhẹ + đèn lồng đung đưa
+  ở trang Đăng nhập/Đăng ký; có nút bật/tắt hiệu ứng Tết (`Xuân 2027`) trên Topbar và tự tôn trọng
+  `prefers-reduced-motion`.
+- Hoạt ảnh chuyển trang mượt: thanh tiến trình vàng đỏ đỉnh trang (`route-progress-bar`), hiệu ứng
+  mở trang fade + trượt lên (`page-transition-enter`), và hiển thị tuần tự (`stagger-1..5`) thẻ KPI.
+- Trang Đăng nhập/Đăng ký có hoạt ảnh nâng cao (`AuthPage.jsx`): nền cầu sáng trôi nổi, thanh gạt
+  trượt mượt giữa tab Đăng nhập ↔ Đăng ký, trượt đổi form theo hướng (`auth-slide-left/right`),
+  rung nhẹ khi báo lỗi (`auth-shake`), nút ánh kim (`tet-shimmer-btn`), ẩn/hiện mật khẩu và chip mẫu.
+- Giữ nguyên Collapsible Hover-Expand Push Sidebar, Topbar 1 hàng, Bản đồ Map-First 3 nền Esri miễn phí,
+  click-to-activate zoom, Hộp lệnh tìm nhanh `Ctrl+K` và Hàng đợi sự cố ưu tiên.
+
+4.13. Tối ưu hiệu năng Frontend & Backend (Performance)
+- Frontend Code-Splitting (`React.lazy` + `Suspense` + `manualChunks` trong `vite.config.js`):
+  + Giảm chunk khởi chạy chính `index-*.js` từ 850.16 kB (248.75 kB gzip) xuống 93.86 kB (25.17 kB gzip) (-89%).
+  + Tách riêng vendor cache (`react-vendor`, `leaflet-vendor`, `chart-vendor`, `icons-vendor`) và chỉ tải
+    từng trang/modal (Bản đồ, Chart.js, Điều phối, Thông báo, Phân quyền, Tạo sự cố) khi cần.
+- Giảm re-render & gọi API dư thừa:
+  + Tách `loadCatalogs` (đơn vị, loại sự cố, vai trò) khỏi `loadLiveData` (sự cố, nhân sự) và debounce SSE 250ms.
+  + Memo hóa `SecurityMap` (`React.memo`), `displayedIncidents`, `kpis` (`useMemo`), và `loading="lazy"` cho ảnh media.
+- Backend SQL & Mạng:
+  + Khử triệt để truy vấn N+1 bằng `@EntityGraph` trên 4 repository (`IncidentDispatchRepository`,
+    `IncidentLogRepository`, `MediaFileRepository`, `IncidentReviewRepository`) + `hibernate.default_batch_fetch_size=32`.
+  + Bật nén HTTP Gzip (`server.compression.enabled=true`), cấu hình HikariCP pool và thêm index
+    `idx_notif_user_created (user_id, created_at)` trên bảng `notifications`.
 
 5. TÀI KHOẢN MẪU & HƯỚNG DẪN CHẠY NHANH
 --------------------------------------------------------------------------------
@@ -211,7 +285,8 @@ Cập nhật: 28/12/2026
 - Cách chạy (Windows):
   + MySQL 8 đang chạy ở localhost:3306 (user: root, pass: 12345678, db: urban_security).
   + Backend  (cổng 8080): cd backend  -> .\mvnw.cmd spring-boot:run
-  + Frontend (cổng 5173): cd frontend -> npm.cmd run dev
+  + Frontend (cổng 5173): cd frontend -> npm run dev
+  + Chia sẻ VS Code Ports: forward 5173; Vite proxy /api và /uploads tới backend 8080.
   + Truy cập Web       : http://localhost:5173/
   + Truy cập Swagger UI: http://localhost:8080/swagger-ui.html
 ================================================================================

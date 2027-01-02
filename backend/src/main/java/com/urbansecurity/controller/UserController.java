@@ -25,11 +25,23 @@ public class UserController {
 
     @GetMapping
     public ResponseEntity<ApiResponse<List<UserDto.Response>>> findAll(
+            @AuthenticationPrincipal UserPrincipal principal,
             @RequestParam(required = false) Integer roleId,
             @RequestParam(required = false) String roleCode,
             @RequestParam(required = false) DutyStatus dutyStatus
     ) {
-        return ResponseEntity.ok(ApiResponse.ok(userService.findAll(roleId, roleCode, dutyStatus)));
+        List<UserDto.Response> users = userService.findAll(roleId, roleCode, dutyStatus);
+        // Responders without management permissions only see operational staff (not citizen PII)
+        if (principal != null
+                && !principal.isAdmin()
+                && !principal.hasPermission("USER_MANAGE")
+                && !principal.hasPermission("DISPATCH_MANAGE")
+                && !principal.hasPermission("NOTIFICATION_MANAGE")) {
+            users = users.stream()
+                    .filter(u -> !"user".equalsIgnoreCase(u.roleCode()))
+                    .toList();
+        }
+        return ResponseEntity.ok(ApiResponse.ok(users));
     }
 
     @GetMapping("/{id}")
@@ -85,8 +97,11 @@ public class UserController {
     }
 
     @DeleteMapping("/{id}")
-    public ResponseEntity<ApiResponse<Void>> delete(@PathVariable Long id) {
-        userService.delete(id);
+    public ResponseEntity<ApiResponse<Void>> delete(
+            @AuthenticationPrincipal UserPrincipal principal,
+            @PathVariable Long id
+    ) {
+        userService.delete(id, principal != null ? principal.id() : null);
         return ResponseEntity.ok(ApiResponse.ok("Xóa người dùng thành công", null));
     }
 }

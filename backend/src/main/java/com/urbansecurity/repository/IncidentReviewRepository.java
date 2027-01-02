@@ -2,12 +2,18 @@ package com.urbansecurity.repository;
 
 import com.urbansecurity.dto.UnitRatingStat;
 import com.urbansecurity.entity.IncidentReview;
+import org.springframework.data.jpa.repository.EntityGraph;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
 
 import java.util.List;
 
 public interface IncidentReviewRepository extends JpaRepository<IncidentReview, Long> {
+    @Override
+    @EntityGraph(attributePaths = {"incident", "dispatch", "dispatch.unit", "reviewer"})
+    List<IncidentReview> findAll();
+
+    @EntityGraph(attributePaths = {"incident", "dispatch", "dispatch.unit", "reviewer"})
     List<IncidentReview> findByIncidentIdOrderByCreatedAtDesc(Long incidentId);
     void deleteByIncidentId(Long incidentId);
     boolean existsByIncidentIdAndDispatchIdAndReviewerId(Long incidentId, Long dispatchId, Long reviewerId);

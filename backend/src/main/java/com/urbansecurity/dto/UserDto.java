@@ -2,6 +2,7 @@ package com.urbansecurity.dto;
 
 import com.urbansecurity.entity.User;
 import com.urbansecurity.entity.enums.DutyStatus;
+import com.urbansecurity.entity.enums.PermissionCode;
 import com.urbansecurity.entity.enums.UserStatus;
 import jakarta.validation.constraints.DecimalMax;
 import jakarta.validation.constraints.DecimalMin;
@@ -12,6 +13,8 @@ import jakarta.validation.constraints.Size;
 
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
+import java.util.LinkedHashSet;
+import java.util.Set;
 
 public final class UserDto {
     private UserDto() {}
@@ -67,6 +70,7 @@ public final class UserDto {
             Integer roleId,
             String roleCode,
             String roleName,
+            Set<String> permissions,
             Long unitId,
             String unitName,
             String fullName,
@@ -81,11 +85,21 @@ public final class UserDto {
             LocalDateTime updatedAt
     ) {
         public static Response from(User u) {
+            Set<String> raw = u.getRole().getPermissions();
+            Set<String> perms;
+            if ("admin".equalsIgnoreCase(u.getRole().getCode()) && (raw == null || raw.isEmpty())) {
+                perms = PermissionCode.allCodes();
+            } else if (raw != null) {
+                perms = new LinkedHashSet<>(raw);
+            } else {
+                perms = PermissionCode.defaultForRole(u.getRole().getCode());
+            }
             return new Response(
                     u.getId(),
                     u.getRole().getId(),
                     u.getRole().getCode(),
                     u.getRole().getName(),
+                    perms,
                     u.getUnit() != null ? u.getUnit().getId() : null,
                     u.getUnit() != null ? u.getUnit().getName() : null,
                     u.getFullName(),

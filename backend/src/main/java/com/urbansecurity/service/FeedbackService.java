@@ -5,6 +5,10 @@ import com.urbansecurity.entity.Feedback;
 import com.urbansecurity.entity.User;
 import com.urbansecurity.entity.enums.FeedbackCategory;
 import com.urbansecurity.entity.enums.FeedbackStatus;
+import com.urbansecurity.entity.enums.NotificationActionStatus;
+import com.urbansecurity.entity.enums.NotificationCategory;
+import com.urbansecurity.entity.enums.NotificationType;
+import com.urbansecurity.entity.enums.Severity;
 import com.urbansecurity.exception.ForbiddenException;
 import com.urbansecurity.exception.ResourceNotFoundException;
 import com.urbansecurity.repository.FeedbackRepository;
@@ -23,11 +27,13 @@ import java.util.Map;
 public class FeedbackService {
     private final FeedbackRepository feedbackRepository;
     private final UserRepository userRepository;
+    private final NotificationService notificationService;
     private final RealtimeEventService realtimeEventService;
 
     @Transactional(readOnly = true)
     public List<FeedbackDto.Response> findAll(UserPrincipal principal, FeedbackCategory category, FeedbackStatus status) {
-        Long scopeUserId = (principal != null && !principal.isAdmin()) ? principal.id() : null;
+        boolean canSeeAll = principal == null || principal.isAdmin() || principal.hasPermission("NOTIFICATION_MANAGE");
+        Long scopeUserId = canSeeAll ? null : principal.id();
         return feedbackRepository.findByFilters(scopeUserId, category, status)
                 .stream()
                 .map(FeedbackDto.Response::from)
@@ -46,7 +52,19 @@ public class FeedbackService {
                 .rating(req.rating())
                 .status(FeedbackStatus.OPEN)
                 .build());
-        realtimeEventService.broadcast("FEEDBACK_CHANGED", Map.of("action", "CREATED", "id", saved.getId()));
+        List<Long> notifiedAdmins = notificationService.notifyByPermission(
+                "NOTIFICATION_MANAGE",
+                user, null,
+                "Góp ý mới từ " + user.getFullName() + ": " + saved.getTitle(),
+                saved.getContent(),
+                NotificationType.FEEDBACK,
+                NotificationCategory.ADMIN,
+                "FEEDBACK",
+                Severity.LOW
+        );
+        java.util.Set<Long> sseTargets = new java.util.LinkedHashSet<>(notifiedAdmins);
+        sseTargets.add(user.getId());
+        realtimeEventService.sendToUsers(sseTargets, "FEEDBACK_CHANGED", Map.of("action", "CREATED", "id", saved.getId()));
         return FeedbackDto.Response.from(saved);
     }
 
@@ -61,7 +79,25 @@ public class FeedbackService {
         feedback.setRepliedBy(admin);
         feedback.setRepliedAt(LocalDateTime.now());
         Feedback saved = feedbackRepository.save(feedback);
-        realtimeEventService.broadcast("FEEDBACK_CHANGED", Map.of("action", "REPLIED", "id", id));
+        if (!feedback.getUser().getId().equals(admin.getId())) {
+            notificationService.create(
+                    feedback.getUser(),
+                    admin,
+                    null,
+                    "Quản trị viên đã phản hồi góp ý: " + feedback.getTitle(),
+                    saved.getAdminReply(),
+                    NotificationType.FEEDBACK,
+                    NotificationCategory.PERSONAL,
+                    "FEEDBACK",
+                    Severity.LOW,
+                    NotificationActionStatus.COMPLETED
+            );
+        }
+        realtimeEventService.sendToUsers(
+                List.of(feedback.getUser().getId(), admin.getId()),
+                "FEEDBACK_CHANGED",
+                Map.of("action", "REPLIED", "id", id)
+        );
         return FeedbackDto.Response.from(saved);
     }
 

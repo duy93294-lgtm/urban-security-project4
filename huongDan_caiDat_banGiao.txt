@@ -91,9 +91,11 @@ chỉ cần cài đúng 4 phần mềm sau:
   Mở cửa sổ Terminal / PowerShell thứ 2 (KHÔNG tắt cửa sổ Backend):
     cd frontend
     npm.cmd install
-    npm.cmd run dev
+    npm run dev
   - Lệnh `npm.cmd install` chỉ cần chạy 1 lần đầu (hoặc sau khi pull bản cập nhật
     có thêm thư viện mới trong `package.json`).
+  - Khi chia sẻ qua VS Code Ports, forward cổng 5173; Vite chuyển tiếp `/api`
+    và `/uploads` tới backend ở cổng 8080.
   - Thành công khi thấy dòng:
     `Local: http://localhost:5173/`
 
@@ -124,7 +126,8 @@ Mật khẩu chung cho toàn bộ tài khoản mẫu: `123456`
 5. CÁC LỖI HAY GẶP TRÊN WINDOWS & CÁCH KHẮC PHỤC NGAY
 ================================================================================
 1. Lỗi PowerShell: `npm.ps1 cannot be loaded because running scripts is disabled`
-   -> Cách xử lý: Dùng `npm.cmd install` và `npm.cmd run dev` thay vì `npm`.
+   -> Cách xử lý: Chạy `npm install` và `npm run dev` trong Command Prompt (CMD),
+      hoặc dùng `npm.cmd install` và `npm.cmd run dev` trong PowerShell.
 
 2. Lỗi `javac was not found in JAVA_HOME` hoặc `could not open ...\jre-1.8\lib\amd64\jvm.cfg`
    -> Nguyên nhân: Máy còn sót đường dẫn JRE 8 cũ (`Oracle\Java\javapath`) trong PATH.

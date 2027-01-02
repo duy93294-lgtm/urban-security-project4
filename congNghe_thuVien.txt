@@ -194,8 +194,8 @@ C. Các Web API chuẩn của trình duyệt (có sẵn, không cần cài thêm
                        để không bị đăng xuất khi tải lại trang.
 
 D. Font chữ (Google Fonts):
-- `Fira Sans`: Font chữ chính hiển thị nội dung tiếng Việt rõ ràng, dễ đọc.
-- `Fira Code`: Font monospace chuyên hiển thị mã sự cố (INC-...), tọa độ GPS
+- `Plus Jakarta Sans`: Font chữ chính hiện đại, trẻ trung hiển thị tiếng Việt sắc nét.
+- `JetBrains Mono`: Font monospace chuyên hiển thị mã sự cố (INC-...), tọa độ GPS
   và các con số thống kê thẳng hàng.
 
 ================================================================================
@@ -231,11 +231,14 @@ hợp **Leaflet 1.9.4** với dịch vụ bản đồ công khai của **Esri Ar
   + `search`    : Điểm ghim kết quả tìm địa chỉ hoặc GPS cá nhân.
 
 6.2. Cách gọi ảnh nền bản đồ (Tile Layer — Esri ArcGIS Online)
-- Dùng `L.tileLayer(url, { maxZoom: 19 })`, hỗ trợ chuyển đổi 2 chế độ:
-  + Bản đồ Vệ tinh (Satellite — mặc định):
+- Dùng `L.tileLayer(url, { maxZoom: 19 })`, hỗ trợ chuyển đổi 3 chế độ nền miễn phí
+  không cần API key:
+  + Chế độ Hiện đại (Topo — mặc định):
+    https://server.arcgisonline.com/ArcGIS/rest/services/World_Topo_Map/MapServer/tile/{z}/{y}/{x}
+  + Chế độ Tối giản (Light Gray Canvas):
+    https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Light_Gray_Base/MapServer/tile/{z}/{y}/{x}
+  + Chế độ Vệ tinh (Satellite):
     https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}
-  + Bản đồ Đường phố (Street):
-    https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}
 - Trình duyệt tự tải các mảnh ảnh (tile) theo tọa độ `{z}/{y}/{x}` mà không
   cần API key.
 
@@ -287,7 +290,11 @@ hợp **Leaflet 1.9.4** với dịch vụ bản đồ công khai của **Esri Ar
     tiếng Việt.
 - Design System & Figma:
   + Hệ thống token màu sắc/font chữ tại `design-system/urban-security/MASTER.md`
-    và `tokens.css` (Dark Mode OLED + Glassmorphism, độ tương phản >= 4.5:1).
+    và `tokens.css` (Theme **Fresh Light Bento + Map-First**: nền sáng `#F8FAFC`
+    + Bento Card trắng `#FFFFFF` bo tròn lớn, màu chủ đạo Electric Blue → Sky
+    `#2563EB -> #0EA5E9`, Coral SOS `#F43F5E`, Mint Emerald `#10B981`, font
+    `Plus Jakarta Sans` + `JetBrains Mono`, Collapsible Hover-Expand Push Sidebar
+    bên trái 72px -> 248px kèm Tooltip & Topbar tiện ích dính đầu trang).
   + Đã thiết kế hệ thống component & 3 màn hình chính trên Figma ("Urban
     Security — UI & Design System").
 ================================================================================

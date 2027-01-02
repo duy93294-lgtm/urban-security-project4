@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { memo, useEffect, useRef, useState } from 'react';
 import L from 'leaflet';
 import {
   Crosshair,
@@ -18,33 +18,37 @@ import {
 } from '../constants';
 
 const TILE_PROVIDERS = {
+  voyager: {
+    url: 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Topo_Map/MapServer/tile/{z}/{y}/{x}',
+    attribution: 'Tiles &copy; Esri, HERE, Garmin, OpenStreetMap contributors',
+  },
+  minimal: {
+    url: 'https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Light_Gray_Base/MapServer/tile/{z}/{y}/{x}',
+    attribution: 'Tiles &copy; Esri, HERE, Garmin, &copy; OpenStreetMap contributors',
+  },
   satellite: {
     url: 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',
     attribution: 'Tiles &copy; Esri, Maxar, Earthstar Geographics',
   },
-  street: {
-    url: 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}',
-    attribution: 'Tiles &copy; Esri, OpenStreetMap contributors',
-  },
 };
 
 function createIncidentIcon(severity, status, isSelected) {
-  const color = SEVERITY_META[severity]?.color || '#38BDF8';
+  const color = SEVERITY_META[severity]?.color || '#0EA5E9';
   const isCriticalActive =
     severity === 'CRITICAL' && status !== 'RESOLVED' && status !== 'REJECTED';
-  const ring = isSelected ? 'outline: 3px solid #FFFFFF; outline-offset: 2px;' : '';
-  const size = isSelected ? 30 : 24;
+  const ring = isSelected ? 'outline: 3px solid #2563EB; outline-offset: 2px;' : '';
+  const size = isSelected ? 32 : 26;
   return L.divIcon({
     className: '',
     iconSize: [size, size],
     iconAnchor: [size / 2, size / 2],
     html: `<div class="${isCriticalActive ? 'critical-marker-pulse' : ''}" style="
       width:${size}px;height:${size}px;border-radius:9999px;
-      background:${color};border:2px solid #0F172A;${ring}
+      background:${color};border:2.5px solid #FFFFFF;${ring}
       display:flex;align-items:center;justify-content:center;
-      box-shadow:0 2px 8px rgba(0,0,0,0.6);
+      box-shadow:0 4px 12px rgba(15,23,42,0.32);
     ">
-      <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="#0F172A" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+      <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="#FFFFFF" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
         <path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/>
         <line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/>
       </svg>
@@ -53,17 +57,17 @@ function createIncidentIcon(severity, status, isSelected) {
 }
 
 function createUnitIcon(agencyType) {
-  const meta = AGENCY_META[agencyType] || { color: '#94A3B8', short: 'DV' };
+  const meta = AGENCY_META[agencyType] || { color: '#64748B', short: 'DV' };
   return L.divIcon({
     className: '',
     iconSize: [28, 28],
     iconAnchor: [14, 14],
     html: `<div style="
-      width:28px;height:28px;border-radius:6px;
-      background:#1B2336;border:2px solid ${meta.color};color:${meta.color};
-      font:700 9px 'Fira Code',monospace;
+      width:28px;height:28px;border-radius:8px;
+      background:#FFFFFF;border:2px solid ${meta.color};color:${meta.color};
+      font:700 9px 'JetBrains Mono',monospace;
       display:flex;align-items:center;justify-content:center;
-      box-shadow:0 2px 8px rgba(0,0,0,0.6);
+      box-shadow:0 4px 10px rgba(15,23,42,0.18);
     ">${meta.short}</div>`,
   });
 }
@@ -103,7 +107,7 @@ function playAlarmBeep() {
   }
 }
 
-export default function SecurityMap({
+function SecurityMap({
   incidents,
   units,
   users,
@@ -111,6 +115,7 @@ export default function SecurityMap({
   onSelectIncident,
   pickMode,
   onPickLocation,
+  onCancelPick,
 }) {
   const containerRef = useRef(null);
   const mapWrapperRef = useRef(null);
@@ -118,7 +123,7 @@ export default function SecurityMap({
   const tileRef = useRef(null);
   const layersRef = useRef({ incidents: null, units: null, responders: null, search: null });
 
-  const [mapStyle, setMapStyle] = useState('satellite');
+  const [mapStyle, setMapStyle] = useState('voyager');
   const [mapActive, setMapActive] = useState(false);
   const [showLayers, setShowLayers] = useState({ incidents: true, units: true, responders: true });
   const [query, setQuery] = useState('');
@@ -134,7 +139,8 @@ export default function SecurityMap({
   // Initialize Leaflet map once
   useEffect(() => {
     if (!containerRef.current || mapRef.current) return;
-    const map = L.map(containerRef.current, { zoomControl: true, scrollWheelZoom: false }).setView([10.7725, 106.698], 13);
+    const map = L.map(containerRef.current, { zoomControl: false, scrollWheelZoom: false }).setView([10.7725, 106.698], 13);
+    L.control.zoom({ position: 'bottomright' }).addTo(map);
     mapRef.current = map;
     layersRef.current = {
       incidents: L.layerGroup().addTo(map),
@@ -185,10 +191,11 @@ export default function SecurityMap({
     const map = mapRef.current;
     if (!map) return;
     if (tileRef.current) map.removeLayer(tileRef.current);
-    const provider = TILE_PROVIDERS[mapStyle];
+    const provider = TILE_PROVIDERS[mapStyle] || TILE_PROVIDERS.voyager;
     tileRef.current = L.tileLayer(provider.url, {
       maxZoom: 19,
       attribution: provider.attribution,
+      ...(provider.subdomains ? { subdomains: provider.subdomains } : {}),
     }).addTo(map);
   }, [mapStyle]);
 
@@ -196,12 +203,27 @@ export default function SecurityMap({
   useEffect(() => {
     const map = mapRef.current;
     if (!map) return;
-    const handler = (e) => {
+    const handler = async (e) => {
       if (!pickMode || !onPickLocation) return;
-      onPickLocation({
-        lat: Number(e.latlng.lat.toFixed(6)),
-        lng: Number(e.latlng.lng.toFixed(6)),
-      });
+      const lat = Number(e.latlng.lat.toFixed(6));
+      const lng = Number(e.latlng.lng.toFixed(6));
+      let resolvedAddress = '';
+      try {
+        const controller = new AbortController();
+        const timeout = window.setTimeout(() => controller.abort(), 2000);
+        const res = await fetch(
+          `https://geocode.arcgis.com/arcgis/rest/services/World/GeocodeServer/reverseGeocode?location=${lng},${lat}&f=json`,
+          { signal: controller.signal }
+        );
+        window.clearTimeout(timeout);
+        if (res.ok) {
+          const data = await res.json();
+          resolvedAddress = data?.address?.LongLabel || data?.address?.Match_addr || '';
+        }
+      } catch {
+        // Fallback: keep user's existing address if reverse geocode unavailable
+      }
+      onPickLocation({ lat, lng, ...(resolvedAddress ? { address: resolvedAddress } : {}) });
     };
     map.on('click', handler);
     return () => map.off('click', handler);
@@ -256,10 +278,10 @@ export default function SecurityMap({
         L.marker([Number(u.lat), Number(u.lng)], { icon: createUnitIcon(u.agencyType) })
           .bindPopup(
             `<div style="min-width:180px">
-              <div style="font:600 12px 'Fira Code',monospace;color:#22C55E">${agency}</div>
-              <div style="font-weight:600;margin-top:2px">${u.name}</div>
-              <div style="font-size:12px;color:#94A3B8;margin-top:4px">${u.address || 'Chưa cập nhật địa chỉ'}</div>
-              ${u.phone ? `<div style="font-size:12px;margin-top:2px">ĐT: ${u.phone}</div>` : ''}
+              <div style="font:700 11px 'JetBrains Mono',monospace;color:#2563EB">${agency}</div>
+              <div style="font-weight:700;color:#0F172A;margin-top:2px">${u.name}</div>
+              <div style="font-size:12px;color:#64748B;margin-top:4px">${u.address || 'Chưa cập nhật địa chỉ'}</div>
+              ${u.phone ? `<div style="font-size:12px;color:#334155;margin-top:2px">ĐT: ${u.phone}</div>` : ''}
             </div>`
           )
           .addTo(unitLayer);
@@ -276,9 +298,9 @@ export default function SecurityMap({
         })
           .bindPopup(
             `<div style="min-width:170px">
-              <div style="font-weight:600">${u.fullName}</div>
-              <div style="font-size:12px;color:#94A3B8">${u.roleName}${u.unitName ? ` · ${u.unitName}` : ''}</div>
-              <div style="font-size:12px;margin-top:4px">Trạng thái: <strong>${duty}</strong></div>
+              <div style="font-weight:700;color:#0F172A">${u.fullName}</div>
+              <div style="font-size:12px;color:#64748B">${u.roleName}${u.unitName ? ` · ${u.unitName}` : ''}</div>
+              <div style="font-size:12px;color:#334155;margin-top:4px">Trạng thái: <strong>${duty}</strong></div>
             </div>`
           )
           .addTo(respLayer);
@@ -356,8 +378,8 @@ export default function SecurityMap({
     layersRef.current.search?.clearLayers();
     L.circleMarker([item.lat, item.lng], {
       radius: 8,
-      color: '#22C55E',
-      fillColor: '#22C55E',
+      color: '#2563EB',
+      fillColor: '#2563EB',
       fillOpacity: 0.35,
     })
       .bindPopup(item.label)
@@ -395,135 +417,21 @@ export default function SecurityMap({
   }
 
   return (
-    <div className="flex flex-col gap-2">
-      {/* Toolbar: ArcGIS Search + GPS + Layers + Alarm */}
-      <div className="flex flex-wrap items-center gap-2 rounded-lg border border-slate-700 bg-[#1B2336] p-2">
-        <form onSubmit={handleSearch} className="relative flex min-w-[220px] flex-1 gap-1.5">
-          <div className="relative flex-1">
-            <Search
-              className="pointer-events-none absolute top-1/2 left-2.5 h-4 w-4 -translate-y-1/2 text-slate-400"
-              aria-hidden="true"
-            />
-            <input
-              type="search"
-              value={query}
-              onChange={(e) => setQuery(e.target.value)}
-              placeholder="Tìm địa chỉ (VD: 125 Lê Lợi, Quận 1, TP.HCM)"
-              aria-label="Tìm địa chỉ trên bản đồ"
-              className="h-10 w-full rounded-md border border-slate-600 bg-[#0F172A] pr-3 pl-8 text-sm text-slate-100 placeholder:text-slate-400"
-            />
-          </div>
-          <button
-            type="submit"
-            disabled={searching}
-            className="h-10 rounded-md bg-[#22C55E] px-3 text-xs font-semibold text-[#0F172A] transition hover:opacity-90 disabled:opacity-60"
-          >
-            {searching ? 'Đang tìm...' : 'Tìm'}
-          </button>
-
-          {searchResults.length > 0 && (
-            <div className="absolute top-11 left-0 z-[1100] w-full rounded-md border border-slate-600 bg-[#1B2336] p-1 shadow-xl">
-              {searchResults.map((r, idx) => (
-                <button
-                  key={idx}
-                  type="button"
-                  onClick={() => focusSearchPoint(r)}
-                  className="block w-full rounded px-2.5 py-2 text-left text-xs text-slate-100 hover:bg-[#272F42]"
-                >
-                  {r.label}
-                </button>
-              ))}
-            </div>
-          )}
-        </form>
-
-        <button
-          type="button"
-          onClick={handleLocateMe}
-          title="Định vị GPS của tôi"
-          aria-label="Định vị GPS của tôi"
-          className="inline-flex h-10 items-center gap-1.5 rounded-md border border-slate-600 bg-[#272F42] px-3 text-xs font-medium text-slate-100 transition hover:border-slate-400"
-        >
-          <Crosshair className="h-4 w-4 text-[#22C55E]" aria-hidden="true" />
-          <span className="hidden sm:inline">GPS</span>
-        </button>
-
-        {/* 3 DB Layer toggles */}
-        <div
-          className="flex flex-wrap items-center gap-1.5 rounded-md border border-slate-700 bg-[#0F172A] px-2 py-1"
-          role="group"
-          aria-label="Lớp dữ liệu bản đồ"
-        >
-          <Layers className="h-3.5 w-3.5 text-slate-400" aria-hidden="true" />
-          {[
-            { key: 'incidents', label: `Sự cố (${incidents.length})`, dot: '#EF4444' },
-            { key: 'units', label: `Đơn vị (${units.length})`, dot: '#38BDF8' },
-            ...(users.length > 0
-              ? [
-                  {
-                    key: 'responders',
-                    label: `Nhân sự (${users.filter((u) => u.currentLat != null).length})`,
-                    dot: '#22C55E',
-                  },
-                ]
-              : []),
-          ].map((layer) => (
-            <label
-              key={layer.key}
-              className="inline-flex cursor-pointer items-center gap-1.5 rounded px-1.5 py-1 text-xs text-slate-200 hover:bg-[#1B2336]"
-            >
-              <input
-                type="checkbox"
-                checked={showLayers[layer.key]}
-                onChange={(e) =>
-                  setShowLayers((prev) => ({ ...prev, [layer.key]: e.target.checked }))
-                }
-                className="h-3.5 w-3.5 accent-[#22C55E]"
-              />
-              <span
-                className="inline-block h-2 w-2 rounded-full"
-                style={{ backgroundColor: layer.dot }}
-                aria-hidden="true"
-              />
-              <span>{layer.label}</span>
-            </label>
-          ))}
-        </div>
-
-        {/* Critical Alarm toggle (inherited from main.html) */}
-        <button
-          type="button"
-          onClick={() => setAlarmOn((v) => !v)}
-          aria-pressed={alarmOn}
-          className={`inline-flex h-10 items-center gap-1.5 rounded-md border px-3 text-xs font-semibold transition ${
-            alarmOn
-              ? 'border-red-400 bg-red-600 text-white'
-              : 'border-slate-600 bg-[#272F42] text-slate-200 hover:border-red-400'
-          }`}
-        >
-          {alarmOn ? (
-            <Volume2 className="h-4 w-4" aria-hidden="true" />
-          ) : (
-            <VolumeX className="h-4 w-4" aria-hidden="true" />
-          )}
-          <span>{alarmOn ? 'Tắt còi' : 'Còi báo'}</span>
-        </button>
-      </div>
-
-      {/* Banners */}
+    <div className="flex flex-col gap-2.5">
+      {/* Contextual Alert Banners */}
       {alarmOn && (
         <div
           role="alert"
-          className="flex items-center justify-between rounded-md border border-red-500/60 bg-red-950/70 px-3 py-2 text-xs font-semibold text-red-200"
+          className="flex items-center justify-between rounded-2xl border border-rose-200 bg-rose-50 px-4 py-2.5 text-xs font-semibold text-rose-700"
         >
           <span className="inline-flex items-center gap-2">
-            <AlertTriangle className="h-4 w-4 text-red-400" aria-hidden="true" />
+            <AlertTriangle className="h-4 w-4 text-rose-500" aria-hidden="true" />
             TÍN HIỆU CẢNH BÁO KHẨN CẤP ĐANG BẬT ({criticalCount} sự cố mức Khẩn cấp đang mở)
           </span>
           <button
             type="button"
             onClick={() => setAlarmOn(false)}
-            className="rounded bg-red-500/30 px-2 py-1 text-xs text-red-100 hover:bg-red-500/50"
+            className="rounded-lg bg-rose-500 px-2.5 py-1 text-xs font-semibold text-white hover:bg-rose-600"
           >
             Tắt
           </button>
@@ -531,82 +439,219 @@ export default function SecurityMap({
       )}
 
       {pickMode && (
-        <div className="flex items-center gap-2 rounded-md border border-emerald-500/50 bg-emerald-950/60 px-3 py-2 text-xs text-emerald-200">
-          <MapPin className="h-4 w-4 text-emerald-400" aria-hidden="true" />
-          <span>Chế độ chọn tọa độ: Nhấp trực tiếp lên bản đồ hoặc tìm địa chỉ để điền tọa độ sự cố.</span>
+        <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-brand-200 bg-brand-50 px-4 py-2.5 text-xs font-medium text-brand-700">
+          <div className="flex items-center gap-2">
+            <MapPin className="h-4 w-4 shrink-0 text-brand-500" aria-hidden="true" />
+            <span>
+              Chế độ chọn tọa độ: Nhấp trực tiếp lên bản đồ hoặc tìm địa chỉ để cập nhật tọa độ (dữ liệu form vẫn được giữ nguyên).
+            </span>
+          </div>
+          {onCancelPick && (
+            <button
+              type="button"
+              onClick={onCancelPick}
+              className="h-8 shrink-0 rounded-xl border border-brand-300 bg-white px-3 text-xs font-semibold text-brand-700 hover:bg-brand-100"
+            >
+              Quay lại form
+            </button>
+          )}
         </div>
       )}
 
-      {/* Map container (click-to-activate scroll zoom) */}
+      {/* Apple Maps / Samsara-style Full-Height Canvas with Floating Glass HUD */}
       <div
         ref={mapWrapperRef}
         onMouseDown={(e) => {
           if (e.button === 0) setMapActive(true);
         }}
         onTouchStart={() => setMapActive(true)}
-        className={`relative h-[420px] w-full overflow-hidden rounded-lg border bg-[#0B1220] lg:h-[460px] ${
+        className={`relative h-[548px] w-full overflow-hidden rounded-3xl border bg-slate-100 lg:h-[584px] ${
           mapActive ? 'map-active' : 'map-inactive'
         }`}
       >
         <div ref={containerRef} className="h-full w-full" />
 
-        {/* Map Interaction State Indicator */}
+        {/* TOP-LEFT FLOATING HUD: Search Address + GPS Pill */}
         <div
-          aria-live="polite"
-          className={`pointer-events-none absolute bottom-3 left-3 z-[1000] inline-flex items-center gap-2 rounded-full border px-3 py-1.5 text-[11px] font-semibold backdrop-blur transition-all duration-200 ${
-            mapActive
-              ? 'border-emerald-400/80 bg-emerald-950/90 text-emerald-200 shadow-[0_0_16px_rgba(34,197,94,0.45)]'
-              : 'border-slate-600/80 bg-[#0F172A]/85 text-slate-200'
-          }`}
+          onMouseDown={(e) => e.stopPropagation()}
+          className="absolute top-3 left-3 z-[1000] flex w-[calc(100%-24px)] max-w-[360px] items-center gap-1.5 rounded-2xl border border-slate-200/90 bg-white/92 p-1.5 shadow-lg backdrop-blur-md"
         >
-          {mapActive ? (
-            <>
-              <span className="h-2 w-2 rounded-full bg-[#22C55E] animate-pulse" aria-hidden="true" />
-              <span>ĐANG TƯƠNG TÁC VỚI BẢN ĐỒ</span>
-              <span className="hidden text-[10px] font-normal text-emerald-300/80 sm:inline">
-                · Cuộn để phóng to/thu nhỏ · Nhấn ra ngoài để thoát
-              </span>
-            </>
-          ) : (
-            <>
-              <MousePointerClick className="h-3.5 w-3.5 text-emerald-400" aria-hidden="true" />
-              <span>Nhấn vào bản đồ để bật chế độ tương tác</span>
-            </>
-          )}
+          <form onSubmit={handleSearch} className="relative flex flex-1 items-center gap-1">
+            <Search
+              className="pointer-events-none absolute left-2.5 h-4 w-4 text-slate-400"
+              aria-hidden="true"
+            />
+            <input
+              type="search"
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+              placeholder="Tìm địa chỉ (VD: Quận 1, TP.HCM)..."
+              aria-label="Tìm địa chỉ trên bản đồ"
+              className="h-9 w-full rounded-xl bg-slate-50/90 pr-2 pl-8 text-xs font-medium text-slate-900 placeholder:text-slate-400"
+            />
+            <button
+              type="submit"
+              disabled={searching}
+              className="h-9 shrink-0 rounded-xl bg-brand-500 px-3 text-xs font-semibold text-white disabled:opacity-60"
+            >
+              {searching ? '...' : 'Tìm'}
+            </button>
+
+            {searchResults.length > 0 && (
+              <div className="absolute top-11 left-0 z-[1100] w-full rounded-2xl border border-slate-200 bg-white p-1.5 shadow-2xl">
+                {searchResults.map((r, idx) => (
+                  <button
+                    key={idx}
+                    type="button"
+                    onClick={() => focusSearchPoint(r)}
+                    className="block w-full rounded-xl px-3 py-2 text-left text-xs font-medium text-slate-700 hover:bg-brand-50 hover:text-brand-700"
+                  >
+                    {r.label}
+                  </button>
+                ))}
+              </div>
+            )}
+          </form>
+
+          <button
+            type="button"
+            onClick={handleLocateMe}
+            title="Định vị GPS của tôi"
+            aria-label="Định vị GPS của tôi"
+            className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-slate-200 bg-white text-brand-600 hover:border-brand-300 hover:bg-brand-50"
+          >
+            <Crosshair className="h-4 w-4" aria-hidden="true" />
+          </button>
         </div>
 
-        {/* Satellite / Street Switcher */}
+        {/* TOP-RIGHT FLOATING HUD: 3-Mode Map Style Switcher + Alarm Toggle */}
         <div
-          className="absolute top-3 right-3 z-[1000] inline-flex gap-1 rounded-lg border border-slate-600 bg-[#0F172A]/90 p-1 backdrop-blur"
-          role="group"
-          aria-label="Kiểu nền bản đồ"
+          onMouseDown={(e) => e.stopPropagation()}
+          className="absolute top-16 right-3 z-[1000] flex flex-wrap items-center justify-end gap-1.5 sm:top-3"
         >
-          {[
-            { id: 'street', label: 'Đường phố' },
-            { id: 'satellite', label: 'Vệ tinh' },
-          ].map((s) => (
-            <button
-              key={s.id}
-              type="button"
-              onClick={() => setMapStyle(s.id)}
-              aria-pressed={mapStyle === s.id}
-              className={`h-8 rounded px-2.5 text-xs font-semibold transition ${
-                mapStyle === s.id
-                  ? 'bg-[#22C55E] text-[#0F172A]'
-                  : 'text-slate-300 hover:bg-[#1B2336]'
-              }`}
-            >
-              {s.label}
-            </button>
-          ))}
+          <div
+            className="inline-flex gap-0.5 rounded-full border border-slate-200/90 bg-white/92 p-1 shadow-lg backdrop-blur-md"
+            role="group"
+            aria-label="Kiểu nền bản đồ"
+          >
+            {[
+              { id: 'voyager', label: 'Hiện đại' },
+              { id: 'minimal', label: 'Tối giản' },
+              { id: 'satellite', label: 'Vệ tinh' },
+            ].map((s) => (
+              <button
+                key={s.id}
+                type="button"
+                onClick={() => setMapStyle(s.id)}
+                aria-pressed={mapStyle === s.id}
+                className={`h-7 rounded-full px-2.5 text-[11px] font-semibold transition ${
+                  mapStyle === s.id
+                    ? 'bg-brand-500 text-white'
+                    : 'text-slate-600 hover:bg-slate-100'
+                }`}
+              >
+                {s.label}
+              </button>
+            ))}
+          </div>
+
+          <button
+            type="button"
+            onClick={() => setAlarmOn((v) => !v)}
+            aria-pressed={alarmOn}
+            title={alarmOn ? 'Tắt còi báo động' : 'Bật còi báo động sự cố khẩn cấp'}
+            className={`inline-flex h-9 items-center gap-1.5 rounded-full border px-3 text-[11px] font-semibold shadow-lg backdrop-blur-md transition ${
+              alarmOn
+                ? 'border-rose-500 bg-rose-500 text-white'
+                : 'border-slate-200/90 bg-white/92 text-slate-700 hover:border-rose-300 hover:text-rose-600'
+            }`}
+          >
+            {alarmOn ? (
+              <Volume2 className="h-3.5 w-3.5" aria-hidden="true" />
+            ) : (
+              <VolumeX className="h-3.5 w-3.5" aria-hidden="true" />
+            )}
+            <span className="hidden sm:inline">{alarmOn ? 'Tắt còi' : 'Còi báo'}</span>
+          </button>
+        </div>
+
+        {/* BOTTOM-LEFT FLOATING HUD: Layer Toggles + Click-to-Activate Status Pill */}
+        <div className="absolute bottom-3 left-3 z-[1000] flex max-w-[calc(100%-64px)] flex-col items-start gap-1.5">
+          <div
+            onMouseDown={(e) => e.stopPropagation()}
+            className="flex flex-wrap items-center gap-1 rounded-full border border-slate-200/90 bg-white/92 px-2.5 py-1 shadow-lg backdrop-blur-md"
+            role="group"
+            aria-label="Lớp dữ liệu bản đồ"
+          >
+            <Layers className="h-3.5 w-3.5 text-slate-400" aria-hidden="true" />
+            {[
+              { key: 'incidents', label: `Sự cố (${incidents.length})`, dot: '#F43F5E' },
+              { key: 'units', label: `Đơn vị (${units.length})`, dot: '#0EA5E9' },
+              ...(users.length > 0
+                ? [
+                    {
+                      key: 'responders',
+                      label: `Nhân sự (${users.filter((u) => u.currentLat != null).length})`,
+                      dot: '#10B981',
+                    },
+                  ]
+                : []),
+            ].map((layer) => (
+              <label
+                key={layer.key}
+                className="inline-flex cursor-pointer items-center gap-1.5 rounded-full px-2 py-0.5 text-[11px] font-semibold text-slate-700 hover:bg-slate-100"
+              >
+                <input
+                  type="checkbox"
+                  checked={showLayers[layer.key]}
+                  onChange={(e) =>
+                    setShowLayers((prev) => ({ ...prev, [layer.key]: e.target.checked }))
+                  }
+                  className="h-3.5 w-3.5 accent-brand-500"
+                />
+                <span
+                  className="inline-block h-2 w-2 rounded-full"
+                  style={{ backgroundColor: layer.dot }}
+                  aria-hidden="true"
+                />
+                <span>{layer.label}</span>
+              </label>
+            ))}
+          </div>
+
+          <div
+            aria-live="polite"
+            className={`pointer-events-none inline-flex items-center gap-2 rounded-full border px-3 py-1 text-[11px] font-semibold backdrop-blur-md transition-all duration-200 ${
+              mapActive
+                ? 'border-brand-400 bg-brand-600/95 text-white shadow-[0_8px_20px_-4px_rgba(37,99,235,0.55)]'
+                : 'border-slate-200/90 bg-white/92 text-slate-700 shadow-md'
+            }`}
+          >
+            {mapActive ? (
+              <>
+                <span className="h-2 w-2 rounded-full bg-white animate-pulse" aria-hidden="true" />
+                <span>ĐANG TƯƠNG TÁC VỚI BẢN ĐỒ</span>
+                <span className="hidden text-[10px] font-normal text-blue-100 md:inline">
+                  · Cuộn để phóng to/thu nhỏ · Nhấn ra ngoài để thoát
+                </span>
+              </>
+            ) : (
+              <>
+                <MousePointerClick className="h-3.5 w-3.5 text-brand-500" aria-hidden="true" />
+                <span>Nhấn vào bản đồ để bật chế độ tương tác</span>
+              </>
+            )}
+          </div>
         </div>
       </div>
 
       {statusMsg && (
-        <p className="text-xs text-slate-400" role="status" aria-live="polite">
+        <p className="text-xs font-medium text-slate-500" role="status" aria-live="polite">
           {statusMsg}
         </p>
       )}
     </div>
   );
 }
+
+export default memo(SecurityMap);

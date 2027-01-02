@@ -1,10 +1,29 @@
--- 1. ROLES (5 vai trò)
+-- 1. ROLES (6 vai trò hệ thống; mô tả & phạm vi được SchemaMigrationRunner đồng bộ an toàn)
 INSERT IGNORE INTO roles (id, code, name) VALUES
 (1, 'user', 'Người dân'),
 (2, 'admin', 'Quản trị viên / Trung tâm điều hành'),
 (3, 'firefighter', 'Nhân viên cứu hỏa (PCCC)'),
 (4, 'medical', 'Nhân viên y tế (Cấp cứu 115)'),
-(5, 'traffic_police', 'Cảnh sát giao thông (CSGT)');
+(5, 'traffic_police', 'Cảnh sát giao thông (CSGT)'),
+(6, 'dispatcher', 'Điều phối viên trung tâm');
+
+-- 1b. DEFAULT ROLE PERMISSIONS (12 quyền chuẩn)
+INSERT IGNORE INTO role_permissions (role_id, permission_code) VALUES
+-- user (1)
+(1, 'DATA_VIEW'), (1, 'DATA_CREATE'), (1, 'DATA_EDIT'),
+-- admin (2) - full 12 permissions
+(2, 'DATA_VIEW'), (2, 'DATA_CREATE'), (2, 'DATA_EDIT'), (2, 'DATA_DELETE'),
+(2, 'VERIFY_APPROVE'), (2, 'DISPATCH_MANAGE'), (2, 'TASK_ACCEPT'), (2, 'STATUS_UPDATE'),
+(2, 'USER_MANAGE'), (2, 'NOTIFICATION_MANAGE'), (2, 'REPORT_VIEW'), (2, 'SYSTEM_CONFIG'),
+-- firefighter (3)
+(3, 'DATA_VIEW'), (3, 'DATA_CREATE'), (3, 'TASK_ACCEPT'), (3, 'STATUS_UPDATE'), (3, 'REPORT_VIEW'),
+-- medical (4)
+(4, 'DATA_VIEW'), (4, 'DATA_CREATE'), (4, 'TASK_ACCEPT'), (4, 'STATUS_UPDATE'), (4, 'REPORT_VIEW'),
+-- traffic_police (5)
+(5, 'DATA_VIEW'), (5, 'DATA_CREATE'), (5, 'TASK_ACCEPT'), (5, 'STATUS_UPDATE'), (5, 'REPORT_VIEW'),
+-- dispatcher (6)
+(6, 'DATA_VIEW'), (6, 'DATA_CREATE'), (6, 'DATA_EDIT'), (6, 'VERIFY_APPROVE'),
+(6, 'DISPATCH_MANAGE'), (6, 'STATUS_UPDATE'), (6, 'NOTIFICATION_MANAGE'), (6, 'REPORT_VIEW');
 
 -- 2. UNITS
 INSERT IGNORE INTO units (id, name, agency_type, phone, address, lat, lng, is_active) VALUES
@@ -95,7 +114,7 @@ INSERT IGNORE INTO incident_reviews (id, incident_id, dispatch_id, reviewer_id, 
 (2, 1, 2, 2, 5, 5, 5, 'Đội cấp cứu 115 sơ cứu tận tình, kịp thời.'),
 (3, 1, 3, 2, 4, 5, 4, 'CSGT phân luồng nhanh, giải tỏa ùn tắc tốt.');
 
--- 10. NOTIFICATIONS
+-- 10. NOTIFICATIONS (cột mở rộng được SchemaMigrationRunner bổ sung an toàn trên DB cũ)
 INSERT IGNORE INTO notifications (id, user_id, incident_id, title, body, is_read) VALUES
 (1, 1, 3, 'Có báo cáo sự cố mới #INC-20261228-0003', 'Người dân Trần Minh Khôi vừa báo cáo va chạm giao thông tại 45 Hàm Nghi.', FALSE),
 (2, 4, 2, 'Lệnh điều phối khẩn cấp #INC-20261228-0002', 'Bạn được phân công xử lý cháy bếp tại 112 Nguyễn Huệ.', TRUE),

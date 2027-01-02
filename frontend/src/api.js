@@ -1,4 +1,4 @@
-export const API_BASE = import.meta.env.VITE_API_BASE || 'http://localhost:8080';
+export const API_BASE = import.meta.env.VITE_API_BASE || '';
 const TOKEN_KEY = 'urban_sec_token';
 
 export const authStorage = {
@@ -51,6 +51,7 @@ export const api = {
   createIncident: (body) => request('/api/incidents', { method: 'POST', body: JSON.stringify(body) }),
   updateIncident: (id, body) => request(`/api/incidents/${id}`, { method: 'PUT', body: JSON.stringify(body) }),
   verifyIncident: (id, body) => request(`/api/incidents/${id}/verify`, { method: 'PATCH', body: JSON.stringify(body) }),
+  requestIncidentInfo: (id, body) => request(`/api/incidents/${id}/request-info`, { method: 'PATCH', body: JSON.stringify(body) }),
   rejectIncident: (id, body) => request(`/api/incidents/${id}/reject`, { method: 'PATCH', body: JSON.stringify(body) }),
   resolveIncident: (id, body) => request(`/api/incidents/${id}/resolve`, { method: 'PATCH', body: JSON.stringify(body) }),
   deleteIncident: (id) => request(`/api/incidents/${id}`, { method: 'DELETE' }),
@@ -83,10 +84,18 @@ export const api = {
   createReview: (body) => request('/api/reviews', { method: 'POST', body: JSON.stringify(body) }),
   deleteReview: (id) => request(`/api/reviews/${id}`, { method: 'DELETE' }),
 
-  // Notifications
-  getNotifications: (userId, isRead) => request(`/api/notifications${qs({ userId, isRead })}`),
+  // Notifications (strictly scoped to authenticated JWT user on Backend)
+  getNotifications: (filters) => {
+    const query = typeof filters === 'object' && filters !== null ? { ...filters } : {};
+    delete query.userId;
+    return request(`/api/notifications${qs(query)}`);
+  },
+  getNotification: (id) => request(`/api/notifications/${id}`),
+  sendNotification: (body) => request('/api/notifications/send', { method: 'POST', body: JSON.stringify(body) }),
   markNotificationRead: (id) => request(`/api/notifications/${id}/read`, { method: 'PATCH' }),
-  markAllNotificationsRead: (userId) => request(`/api/notifications/read-all${qs({ userId })}`, { method: 'PATCH' }),
+  updateNotificationActionStatus: (id, actionStatus) =>
+    request(`/api/notifications/${id}/action-status`, { method: 'PATCH', body: JSON.stringify({ actionStatus }) }),
+  markAllNotificationsRead: () => request('/api/notifications/read-all', { method: 'PATCH' }),
   deleteNotification: (id) => request(`/api/notifications/${id}`, { method: 'DELETE' }),
 
   // Units
@@ -110,10 +119,13 @@ export const api = {
   updateIncidentType: (id, body) => request(`/api/incident-types/${id}`, { method: 'PUT', body: JSON.stringify(body) }),
   deleteIncidentType: (id) => request(`/api/incident-types/${id}`, { method: 'DELETE' }),
 
-  // Roles
+  // Roles & Permissions
   getRoles: () => request('/api/roles'),
+  getPermissionsCatalog: () => request('/api/roles/permissions'),
   createRole: (body) => request('/api/roles', { method: 'POST', body: JSON.stringify(body) }),
   updateRole: (id, body) => request(`/api/roles/${id}`, { method: 'PUT', body: JSON.stringify(body) }),
+  updateRolePermissions: (id, permissions) =>
+    request(`/api/roles/${id}/permissions`, { method: 'PUT', body: JSON.stringify({ permissions }) }),
   deleteRole: (id) => request(`/api/roles/${id}`, { method: 'DELETE' }),
 
   // Feedbacks

@@ -72,6 +72,7 @@ export async function exportIncidentDoc(incident, dispatches = [], logs = []) {
       ['Địa chỉ', incident.address || '—'],
       ['Tọa độ', `${incident.lat}, ${incident.lng}`],
       ['Người báo', incident.reporterName || incident.source],
+      ['Xác minh bởi', incident.verifiedByName ? `${incident.verifiedByName} (${formatTime(incident.verifiedAt)})` : 'Chưa xác minh'],
       ['Thời gian tạo', formatTime(incident.createdAt)],
     ]
   );
@@ -225,6 +226,7 @@ function buildIncidentHtml(incident, dispatches = [], logs = []) {
         <tr><td style="border:1px solid #cbd5e1;padding:6px 8px;background:#f8fafc"><strong>Trạng thái</strong></td><td style="border:1px solid #cbd5e1;padding:6px 8px">${esc(st)}</td><td style="border:1px solid #cbd5e1;padding:6px 8px;background:#f8fafc"><strong>Người báo</strong></td><td style="border:1px solid #cbd5e1;padding:6px 8px">${esc(incident.reporterName || incident.source)}</td></tr>
         <tr><td style="border:1px solid #cbd5e1;padding:6px 8px;background:#f8fafc"><strong>Địa chỉ</strong></td><td style="border:1px solid #cbd5e1;padding:6px 8px" colspan="3">${esc(incident.address)}</td></tr>
         <tr><td style="border:1px solid #cbd5e1;padding:6px 8px;background:#f8fafc"><strong>Tọa độ</strong></td><td style="border:1px solid #cbd5e1;padding:6px 8px">${esc(incident.lat)}, ${esc(incident.lng)}</td><td style="border:1px solid #cbd5e1;padding:6px 8px;background:#f8fafc"><strong>Thời gian tạo</strong></td><td style="border:1px solid #cbd5e1;padding:6px 8px">${esc(formatTime(incident.createdAt))}</td></tr>
+        <tr><td style="border:1px solid #cbd5e1;padding:6px 8px;background:#f8fafc"><strong>Xác minh bởi</strong></td><td style="border:1px solid #cbd5e1;padding:6px 8px" colspan="3">${esc(incident.verifiedByName ? `${incident.verifiedByName} (${formatTime(incident.verifiedAt)})` : 'Chưa xác minh')}</td></tr>
       </table>
       ${incident.description ? `<h2 style="font-size:13px;margin:14px 0 6px;border-bottom:1px solid #cbd5e1;padding-bottom:3px">Mô tả hiện trường</h2><p style="font-size:12px;margin:0 0 12px">${esc(incident.description)}</p>` : ''}
       <h2 style="font-size:13px;margin:14px 0 6px;border-bottom:1px solid #cbd5e1;padding-bottom:3px">Lực lượng điều phối (${dispatches.length})</h2>

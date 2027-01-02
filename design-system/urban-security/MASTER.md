@@ -22,29 +22,29 @@ Token files are master-level only; `--page` overrides do not emit tokens.
 
 | Role | Hex | CSS Variable |
 |------|-----|--------------|
-| Primary | `#1E293B` | `--color-primary` |
+| Primary (Brand CTA) | `#2563EB` → `#0EA5E9` | `--color-primary` |
 | On Primary | `#FFFFFF` | `--color-on-primary` |
-| Secondary | `#334155` | `--color-secondary` |
-| On Secondary | `#FFFFFF` | `--color-on-secondary` |
-| Accent/CTA | `#22C55E` | `--color-accent` |
-| On Accent/CTA | `#0F172A` | `--color-on-accent` |
-| Background | `#0F172A` | `--color-background` |
-| Foreground | `#F8FAFC` | `--color-foreground` |
-| Card | `#1B2336` | `--color-card` |
-| Card Foreground | `#F8FAFC` | `--color-card-foreground` |
-| Muted | `#272F42` | `--color-muted` |
-| Muted Foreground | `#94A3B8` | `--color-muted-foreground` |
-| Border | `#475569` | `--color-border` |
-| Destructive | `#EF4444` | `--color-destructive` |
-| On Destructive | `#000000` | `--color-on-destructive` |
-| Ring | `#FFFFFF` | `--color-ring` |
+| Secondary | `#F1F5F9` | `--color-secondary` |
+| On Secondary | `#0F172A` | `--color-on-secondary` |
+| Accent / Highlight | `#0EA5E9` | `--color-accent` |
+| Background | `#F8FAFC` (`#F1F5F9` soft) | `--color-background` |
+| Foreground | `#0F172A` | `--color-foreground` |
+| Card (Bento) | `#FFFFFF` | `--color-card` |
+| Card Foreground | `#0F172A` | `--color-card-foreground` |
+| Muted | `#F1F5F9` | `--color-muted` |
+| Muted Foreground | `#64748B` | `--color-muted-foreground` |
+| Border | `#E2E8F0` | `--color-border` |
+| Success / Live | `#10B981` | `--color-success` |
+| Destructive / SOS | `#F43F5E` | `--color-destructive` |
+| On Destructive | `#FFFFFF` | `--color-on-destructive` |
+| Ring | `#2563EB` | `--color-ring` |
 
-**Color Notes:** Dark tech + status green
+**Color Notes:** Fresh Light Bento — crisp airy light canvas (`#F8FAFC` / `#FFFFFF`), Electric Blue → Sky brand gradient, Coral SOS, Mint Emerald live/success signals.
 
 ### Typography
 
-- **Heading Font:** Fira Code
-- **Body Font:** Fira Sans
+- **Heading & Body Font:** Plus Jakarta Sans
+- **Monospace Font (Codes / GPS):** JetBrains Mono
 - **Mood:** dashboard, data, analytics, code, technical, precise
 - **Google Fonts:** [Fira Code + Fira Sans](https://fonts.googleapis.com/css2?family=Fira+Code:wght@400;500;600;700&family=Fira+Sans:wght@300;400;500;600;700&display=swap)
 
